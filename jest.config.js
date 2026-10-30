@@ -5,7 +5,8 @@ module.exports = {
   watchman: false,
   // generated native dependencies and preserved qa probes are outside the product suite.
   modulePathIgnorePatterns: ['<rootDir>/\\.artifacts/', '<rootDir>/ios/', '<rootDir>/android/'],
-  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/\\.artifacts/', '<rootDir>/ios/', '<rootDir>/android/', '<rootDir>/tests/backend/'],
+  // performance scripts use bun's runner and actual backend sdk, like backend integration tests.
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/\\.artifacts/', '<rootDir>/ios/', '<rootDir>/android/', '<rootDir>/tests/backend/', '<rootDir>/scripts/performance/'],
   // bun variant of the expo-recommended pattern (docs.expo.dev/develop/unit-testing),
   // plus standard-navigation, which expo-router 57 depends on and ships as esm
   transformIgnorePatterns: [

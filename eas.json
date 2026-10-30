@@ -43,6 +43,31 @@
         "RIPPLES_CLOUDKIT_ENVIRONMENT": "Production"
       },
       "node": "24.13.0"
+    },
+    "performance-benchmark": {
+      "extends": "sim",
+      "developmentClient": false,
+      "channel": "performance-benchmark-20261030",
+      "environment": "preview",
+      "node": "24.13.0",
+      "bun": "1.4.3",
+      "autoIncrement": false,
+      "ios": {
+        "simulator": true,
+        "buildConfiguration": "Release",
+        "image": "macos-tahoe-26.5-xcode-26.6",
+        "resourceClass": "m-medium"
+      },
+      "env": {
+        "APP_VARIANT": "performance-benchmark",
+        "EXPO_NO_DOTENV": "1",
+        "EXPO_PUBLIC_PERFORMANCE_BENCHMARK": "1",
+        "EXPO_PUBLIC_PERFORMANCE_SOURCE_BASE": "1985795367cda1a5bd8c12603e1312f4c1ec84f0",
+        "EXPO_PUBLIC_PERFORMANCE_PROFILE": "performance-benchmark",
+        "EXPO_PUBLIC_PERFORMANCE_IMAGE": "macos-tahoe-26.5-xcode-26.6",
+        "RIPPLES_CLOUDKIT_ENVIRONMENT": "Development",
+        "EXPO_PUBLIC_SNAPBACK_URL": "http://127.0.0.1:4490"
+      }
     }
   },
   "submit": {

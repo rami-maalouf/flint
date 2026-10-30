@@ -137,13 +137,17 @@ export function RealProductProvider({ children, coreOverride, syncTransportOverr
       !foreground || !backendEnabled || !backendAccount.session) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
+    const finishObservation = process.env.EXPO_PUBLIC_PERFORMANCE_BENCHMARK === '1'
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- test-only lifecycle evidence
+      ? (require('@/testing/performance/runtime-state') as typeof import('@/testing/performance/runtime-state')).beginBenchmarkObservation()
+      : () => {};
     void host.track(async () => {
       const cleanup = await observeBackendChanges(() => {
         if (!cancelled && host.isCurrent(revision)) void coordinatorRef.current?.request();
       });
-      if (cancelled || !host.isCurrent(revision)) cleanup();
-      else stop = cleanup;
-    }).catch(() => {});
+      if (cancelled || !host.isCurrent(revision)) { cleanup(); finishObservation(); }
+      else stop = () => { cleanup(); finishObservation(); };
+    }).catch(finishObservation);
     return host.retain(() => { cancelled = true; stop?.(); });
   }, [state, host, revision, foreground, backendEnabled, backendAccount.session, syncTransportOverride]);
 

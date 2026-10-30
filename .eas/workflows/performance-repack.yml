@@ -1,0 +1,16 @@
+name: repack performance benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: matching performance-benchmark simulator source build
+        required: true
+jobs:
+  repack:
+    type: repack
+    environment: preview
+    params:
+      build_id: ${{ inputs.build_id }}
+      profile: performance-benchmark
+      js_bundle_only: true
+      message: benchmark harness update
