@@ -4,7 +4,7 @@ A private, local-first habit tracker for iOS, built with Expo and React Native. 
 
 This is a full-history fork of [Flint Local](https://github.com/rami-maalouf/flint-local), originally Ripples. Snapback 4 adds private account sync while SQLite remains the local source of truth. [FORK.md](FORK.md) records the independent app and EAS identities. The backend runs at `https://habits.ramimaalouf.com`.
 
-The app's design direction is monochrome: black, white, and system Liquid Glass, with no fixed accent-color theme.
+The app's design direction is monochrome: black, white, and system Liquid Glass, with no fixed accent-color theme. The mark is a glossy flame, rendered from one script in `brand/`; [docs/brand.md](docs/brand.md) has the palettes and assets.
 
 For the local app with optional iCloud sync, see [Flint Local](https://github.com/rami-maalouf/flint-local). Both apps keep their existing installed identities and backup format so the rename preserves existing data.
 
