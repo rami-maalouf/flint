@@ -1,0 +1,10 @@
+steps:
+  - echo: Replace the database with fifteen months of store data that ends today. goldie reinstalls the app once per capture, and the app group container that holds the database survives that reinstall.
+  - script: { path: ../../goldie/seed/install-store-data.mjs, timeout: 120000 }
+  - launch: studio.orbitlabs.habitsystem.fullstack
+  - await: { visible: { text: Drink water }, timeout: 15000 }
+  - tap: { id: open-stacks }
+  - await: { visible: { text: 4 of 4 required habits checked } }
+  - tap: { text: 4 of 4 required habits checked }
+  - await: { visible: { text: Past 365 days } }
+  - await: { idle: true }
