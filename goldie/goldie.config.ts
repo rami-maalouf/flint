@@ -61,7 +61,7 @@ const config: GoldieConfig = {
     price: "Free",
     description: {
       "en-US":
-        "A habit is a small fire you keep lit. Flint gives every habit a board you check with one tap, and shows each day you showed up as a streak and a year of colour.\n\nMiss a day and the half streak keeps going: one missed day is not the end of it, two in a row is. Stack habits that follow each other into a routine, earn a coin for every check-in, and spend them on rewards you choose.\n\nWidgets, reminders, a journal for each habit, and sync across your devices.",
+        "A habit is a small fire you keep lit. Flint gives every habit a board you check with one tap, and shows each day you showed up as a streak and a year of color.\n\nMiss a day and the half streak keeps going: one missed day is not the end of it, two in a row is. Stack habits that follow each other into a routine, earn a coin for every check-in, and spend them on rewards you choose.\n\nWidgets, reminders, a journal for each habit, and sync across your devices.",
     },
   },
 
@@ -75,7 +75,7 @@ const config: GoldieConfig = {
       id: "grid",
       flow: "store-01-grid",
       headline: { "en-US": "Keep your\nhabits lit" },
-      subhead: { "en-US": "Every day you show up, in colour." },
+      subhead: { "en-US": "Every day you show up, in color." },
     },
     {
       kind: "screenshot",

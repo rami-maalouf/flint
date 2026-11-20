@@ -96,7 +96,7 @@ const habits: Habit[] = [
   { title: 'Deep work', symbol: 'timer', accent: '#648EA5', minute: 600, streak: 0, weekdays: [1, 2, 3, 4, 5], rate: 0.85, count: true },
 ];
 const rewards = [
-  ['A favourite drink', 5, 'cup.and.saucer.fill', '#D29C52'],
+  ['A favorite drink', 5, 'cup.and.saucer.fill', '#D29C52'],
   ['An afternoon at a cafe', 15, 'book.fill', '#B482B8'],
   ['A cinema visit', 40, 'play.rectangle.fill', '#CD7D8A'],
   ['A day trip', 120, 'suitcase.fill', '#4C9ACB'],
@@ -112,13 +112,15 @@ const notes: Record<string, string[]> = {
   'Make something': [
     'Sketched the view from the balcony in ink.',
     'Glazed the two small bowls.',
-    'Twenty minutes of watercolour. Loose and quick.',
+    'Twenty minutes of watercolor. Loose and quick.',
   ],
 };
 
 const zone = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
 const out = resolve(process.argv[2] ?? 'goldie/seed/out/ripples.db');
-const nowMs = Date.now();
+// SEED_NOW (any Date.parse string) pins the moment the history ends, so a
+// recapture later the same day shows exactly the same checks and coins
+const nowMs = process.env.SEED_NOW ? Date.parse(process.env.SEED_NOW) : Date.now();
 const today = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: zone }) as LogicalDate;
 const start = addDays(today, -440);
 
