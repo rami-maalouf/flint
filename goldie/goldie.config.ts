@@ -31,8 +31,10 @@ const config: GoldieConfig = {
 
   devices: ["iphone-6.9"],
   locales: ["en-US"],
-  // the boards' colours carry the app; on black they glow the way the flame does
-  appearance: "dark",
+  // light: at store and search-result size the light screens stand out from the
+  // navy studio, and the small grey text that carries streak counts stays
+  // legible. the first goldie pass was dark (git history, passes/ in the editor)
+  appearance: "light",
 
   frame: { variant: "17-pro-silver" },
 
@@ -40,11 +42,11 @@ const config: GoldieConfig = {
     // docs/brand.md (feat/flame-brand): the navy studio the flame sits on
     background: "linear-gradient(165deg, #22355C 0%, #101B36 48%, #050912 100%)",
     headlineColor: "#FFFFFF",
-    subheadColor: "#B8C7E6",
+    subheadColor: "#C3CEEA",
     fontFamily: '-apple-system, "SF Pro Display", system-ui, sans-serif',
     copyHeightRatio: 0.24,
     deviceWidthRatio: 0.84,
-    template: ["panorama", "hero", "classic", "offset", "hero"],
+    template: ["hero", "classic", "classic", "classic", "classic"],
     layout: "classic",
   },
 
@@ -63,6 +65,10 @@ const config: GoldieConfig = {
     },
   },
 
+  // the final store set comes from the app-store-screenshots editor
+  // (life-os/design/app-store/flint), fed by goldie/capture-raw.sh; these
+  // scenes keep the same order and copy so goldie's own render stays a
+  // faithful draft, and goldie still records the app preview.
   scenes: [
     {
       kind: "screenshot",
@@ -76,28 +82,28 @@ const config: GoldieConfig = {
       id: "half-streak",
       flow: "store-02-half-streak",
       headline: { "en-US": "Missed a day?\nKeep going." },
-      subhead: { "en-US": "One missed day keeps the half streak.\nTwo in a row resets it." },
+      subhead: { "en-US": "One missed day keeps your half streak.\nTwo in a row resets it." },
+    },
+    {
+      kind: "screenshot",
+      id: "today",
+      flow: "store-05-today",
+      headline: { "en-US": "One tap.\nDone for today." },
+      subhead: { "en-US": "Check in from home.\nYour streak and half streak keep count." },
     },
     {
       kind: "screenshot",
       id: "stack",
       flow: "store-03-stack",
       headline: { "en-US": "Stack habits\ninto a routine" },
-      subhead: { "en-US": "Stretch, then water, then a page.\nSee every morning you finished it." },
+      subhead: { "en-US": "Stretch, then water, then a page.\nSee every morning you finished." },
     },
     {
       kind: "screenshot",
       id: "coins",
       flow: "store-04-coins",
       headline: { "en-US": "Pay yourself\nin rewards" },
-      subhead: { "en-US": "Each check-in earns a coin.\nSpend them on treats you pick." },
-    },
-    {
-      kind: "screenshot",
-      id: "today",
-      flow: "store-05-today",
-      headline: { "en-US": "One tap a day" },
-      subhead: { "en-US": "Check in from home.\nYour streaks keep count." },
+      subhead: { "en-US": "Each check-in earns a coin.\nSpend them on treats you choose." },
     },
     {
       kind: "preview",
