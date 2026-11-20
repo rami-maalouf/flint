@@ -4,6 +4,9 @@
 # pin, the status bar shows a full white battery (apple's marketing look)
 # instead of the green charging one.
 #   goldie/capture-raw.sh [light|dark ...]
+# when the global argent and the one goldie bundles both run a tool-server,
+# launches can fail to reach native devtools; point ARGENT_CLI at goldie's:
+#   ARGENT_CLI="node <bunx goldie cache>/node_modules/@swmansion/argent/dist/cli.js"
 set -eu
 cd "$(dirname "$0")/.."
 argent_cli=${ARGENT_CLI:-argent}
