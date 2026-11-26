@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createMcpHandler, McpServer, OAuthError, OAuthErrorCode, requireBearerAuth } from '@modelcontextprotocol/server';
+import { bearerAuthChallengeResponse, createMcpHandler, McpServer, OAuthError, OAuthErrorCode, verifyBearerToken,
+  type AuthInfo } from '@modelcontextprotocol/server';
 
 import { Accounts } from './accounts.ts';
 import { createAuth, READ_SCOPE, WRITE_SCOPE, type AccountAuth } from './auth.ts';
@@ -30,13 +31,20 @@ export async function createApp(config: Config, options: { fetch?: typeof fetch 
     fetch: options.fetch });
   const ready = accounts;
 
-  const gate = requireBearerAuth({
-    resourceMetadataUrl: auth.resourceMetadataUrl,
-    requiredScopes: [READ_SCOPE],
-    verifier: { verifyAccessToken: token => auth.verify(token).catch(() => {
-      throw new OAuthError(OAuthErrorCode.InvalidToken, 'Reconnect Flint to continue.');
-    }) },
-  });
+  const verifier = { verifyAccessToken: (token: string) => auth.verify(token).catch(() => {
+    throw new OAuthError(OAuthErrorCode.InvalidToken, 'Reconnect Flint to continue.');
+  }) };
+  // a token needs only read access, but the challenge names write too: clients request the scope it names,
+  // so naming read alone would keep the consent page from ever offering write access.
+  async function gate(request: Request): Promise<AuthInfo | Response> {
+    try {
+      return await verifyBearerToken(request.headers.get('authorization'),
+        { verifier, requiredScopes: [READ_SCOPE], resourceMetadataUrl: auth.resourceMetadataUrl });
+    } catch (error) {
+      return bearerAuthChallengeResponse(error,
+        { requiredScopes: [READ_SCOPE, WRITE_SCOPE], resourceMetadataUrl: auth.resourceMetadataUrl });
+    }
+  }
   // one server per request: the account and scopes come only from the verified token.
   const mcp = createMcpHandler(({ authInfo, era }) => {
     const { accountId, scopes } = authInfo?.extra?.account as AccountAuth;

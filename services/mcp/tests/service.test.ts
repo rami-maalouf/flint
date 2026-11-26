@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
-import { auth, type Client } from '@modelcontextprotocol/client';
+import { auth, Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { logoutAll } from 'snapback4/auth';
 
 import { authorize, browser, call, connectClient, createAccount, createPhone, hiddenField, oauthClient, startBackend,
@@ -152,6 +152,22 @@ test('a claim is spent once across retries and replica loss, and refuses a chang
 
   await assert.rejects(call(client, 'claim_reward', { ...claim, operationId: randomUUID() }), /not enough coins/);
   await assert.rejects(call(client, 'claim_reward', { ...claim, operationId: randomUUID(), rewardVersion: 'stale' }), /CONFLICT/);
+});
+
+test('an assistant that starts from the 401 challenge is offered write access and gets the write tools', async t => {
+  const backendUrl = await startBackend(t);
+  const account = await createAccount(backendUrl);
+  const service = await startService(t, backendUrl);
+  const provider = oauthClient();
+  // real assistants call /mcp first and ask for the scope the challenge names.
+  const first = new Client({ name: 'flint-test', version: '1.0.0' });
+  await assert.rejects(first.connect(new StreamableHTTPClientTransport(new URL(`${service.origin}/mcp`), { authProvider: provider })));
+  const requested = provider.authorizationUrl()!.searchParams.get('scope')?.split(' ') ?? [];
+  assert.ok(requested.includes('habits:read') && requested.includes('habits:write'), `requested ${requested.join(' ')}`);
+  await authorize(service.origin, provider, account, { started: true });
+  const client = await connectClient(t, service.origin, provider);
+  const { tools } = await client.listTools();
+  for (const name of ['create_checkin', 'undo_checkin', 'claim_reward']) assert.ok(tools.some(tool => tool.name === name), name);
 });
 
 test('a read-only connection cannot change anything', async t => {

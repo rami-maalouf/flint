@@ -182,9 +182,10 @@ export function hiddenField(html: string, name: string): string {
 
 // the full browser flow a person completes: sign in, review the consent, allow.
 export async function authorize(origin: string, provider: ReturnType<typeof oauthClient>,
-  credentials: { email: string; password: string }, options: { write?: boolean } = {}) {
+  credentials: { email: string; password: string }, options: { write?: boolean; started?: boolean } = {}) {
   const resource = `${origin}/mcp`;
-  assert.equal(await auth(provider, { serverUrl: resource }), 'REDIRECT');
+  // a client that met the 401 challenge first has already been sent to the authorization page.
+  if (!options.started) assert.equal(await auth(provider, { serverUrl: resource }), 'REDIRECT');
   const page = browser(origin);
   let response = await page.get(provider.authorizationUrl()!);
   assert.ok([302, 303].includes(response.status), await response.clone().text());
