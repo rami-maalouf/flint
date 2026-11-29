@@ -146,7 +146,7 @@ describe('board earning controls', () => {
     await press('board-form-save');
     const captured = save.mock.calls[0][1];
     expect(captured).toMatchObject({ earnsCoins: true, coinCapPerDay: 7 });
-    expect(screen.getByText('Saving board...')).toBeOnTheScreen();
+    expect(screen.getByText('Saving habit...')).toBeOnTheScreen();
     expect(screen.getByTestId('board-form-retry')).toBeDisabled();
     expect(screen.queryByRole('switch', { name: 'Earn Coins' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Daily Coin Cap' })).toBeNull();

@@ -206,7 +206,7 @@ describe('reminders vertical slice', () => {
     await screen.findByTestId('create-board');
     await press('create-board');
     await screen.findByTestId('add-reminder-row');
-    fireEvent.changeText(screen.getByLabelText('Board name'), 'board with reminder');
+    fireEvent.changeText(screen.getByLabelText('Habit name'), 'board with reminder');
     await press('add-reminder-row');
     await screen.findByTestId('reminder-save');
     // deselect everything except friday
@@ -464,7 +464,7 @@ describe('sol reminder remediation - ui and wiring', () => {
     await screen.findByTestId('create-board');
     await press('create-board');
     await screen.findByTestId('add-reminder-row');
-    fireEvent.changeText(screen.getByLabelText('Board name'), 'atomic reminder board');
+    fireEvent.changeText(screen.getByLabelText('Habit name'), 'atomic reminder board');
     await press('add-reminder-row');
     await screen.findByTestId('reminder-save');
     fireEvent.changeText(screen.getByTestId('reminder-message'), 'x'.repeat(181));
@@ -514,7 +514,7 @@ describe('sol reminder remediation - ui and wiring', () => {
     await screen.findByTestId('create-board');
     await press('create-board');
     await screen.findByTestId('add-reminder-row');
-    fireEvent.changeText(screen.getByLabelText('Board name'), 'denied board');
+    fireEvent.changeText(screen.getByLabelText('Habit name'), 'denied board');
     await press('add-reminder-row');
     await screen.findByTestId('reminder-save');
     await press('reminder-save');

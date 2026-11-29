@@ -41,7 +41,6 @@ describe('board kind configuration', () => {
     const picker = await screen.findByTestId('board-kind-picker');
     expect(picker).toHaveAccessibilityValue({ text: 'Daily' });
     expect(screen.getByRole('combobox', { name: 'Kind' })).toBeOnTheScreen();
-    expect(screen.getByTestId('board-kind-preview')).toHaveTextContent('Daily habit');
     expect(screen.queryByTestId('amounts-toggle')).toBeNull();
     expect(screen.queryByTestId('unit-input')).toBeNull();
     expect(screen.queryByTestId('quick-amount-input')).toBeNull();
@@ -66,7 +65,7 @@ describe('board kind configuration', () => {
     await press('create-board');
     await screen.findByTestId('board-kind-picker');
     await chooseKind('count');
-    expect(screen.getByTestId('board-kind-preview')).toHaveTextContent('Count board');
+    expect(screen.getByTestId('board-kind-picker')).toHaveAccessibilityValue({ text: 'Count' });
     fireEvent.changeText(screen.getByTestId('board-title-input'), 'water');
     fireEvent(screen.getByTestId('amounts-toggle'), 'valueChange', true);
     await settle();

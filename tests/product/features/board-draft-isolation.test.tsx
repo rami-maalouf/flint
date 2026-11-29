@@ -179,7 +179,7 @@ it.each(['archive', 'delete'] as const)('ignores a held %s confirmation after it
   renderRouter('src/app', { initialUrl: `/boards/${created.boardId}/edit` });
   await screen.findByTestId('board-title-input');
   await press(operation === 'archive' ? 'archive-board' : 'form-delete-board');
-  const confirm = alertSpy.mock.calls.at(-1)![2]!.find(button => button.text === (operation === 'archive' ? 'Archive' : 'Delete Board'))!.onPress!;
+  const confirm = alertSpy.mock.calls.at(-1)![2]!.find(button => button.text === (operation === 'archive' ? 'Archive' : 'Delete Habit'))!.onPress!;
   act(() => router.push('/boards/new')); await settle();
   fireEvent.changeText(screen.getByTestId('board-title-input'), 'Successor title');
   const boards = await core.db.getAllAsync('SELECT * FROM boards');

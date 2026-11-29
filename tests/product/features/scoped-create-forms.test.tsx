@@ -325,7 +325,7 @@ it.each(['board', 'check'] as const)('pending untouched %s cannot be removed wit
 
 const destructiveActions = [
   { kind: 'board', command: 'archiveBoard', button: 'archive-board', confirmation: 'Archive' },
-  { kind: 'board', command: 'deleteBoard', button: 'form-delete-board', confirmation: 'Delete Board' },
+  { kind: 'board', command: 'deleteBoard', button: 'form-delete-board', confirmation: 'Delete Habit' },
   { kind: 'check', command: 'removeCheckIn', button: 'delete-check-in', confirmation: 'Delete Check-In' },
 ] as const;
 

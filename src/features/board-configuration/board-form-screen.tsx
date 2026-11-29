@@ -14,7 +14,7 @@ import { getBoard, getBoardDependentCounts, listBoardReminders } from '@/core/do
 import { minimumTouchTarget } from '@/foundation/accessibility';
 import { radius, radiusCurve, semanticColor, spacing } from '@/theme';
 
-import { BoardSymbol, SevenDayStrip, deriveBoardColors } from '../boards';
+import { BoardSymbol, deriveBoardColors } from '../boards';
 import { HueSwatch } from './hue-swatch';
 import { formatMinuteOfDay, weekdaySummary } from '../reminders';
 import { InlineError, PrimaryButton, ProductPressable, useScheme } from '../ui';
@@ -25,7 +25,6 @@ import { getBoardIcon } from '../boards/board-icon-catalog';
 import { BoardIconPicker } from './board-icon-picker';
 import { BoardKindPicker } from './board-kind-picker';
 import { CoinFields } from './coin-fields';
-import { DailyStrip } from '../boards/daily-strip';
 import { BoardAnchorFields } from '../anchors/board-anchor-fields';
 import type { BoardDraft } from './draft-store';
 import {
@@ -272,7 +271,7 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
       navigation.dispatch(data.action);
       return;
     }
-    Alert.alert('Discard changes?', 'Your edits to this board are not saved.', [
+    Alert.alert('Discard changes?', 'Your edits to this habit are not saved.', [
       { text: 'Keep editing', style: 'cancel' },
       {
         text: 'Discard',
@@ -352,7 +351,7 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
     if (!editing || !boardId || !canEdit()) {
       return;
     }
-    Alert.alert('Archive Board', 'The board moves to Archived Boards. Its data stays.', [
+    Alert.alert('Archive Habit', 'The habit moves to Archived Boards. Its data stays.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Archive',
@@ -376,17 +375,17 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
     if (!canEdit()) return;
     const message = counts?.ok
       ? `This permanently deletes ${counts.value.checkIns} check-in${counts.value.checkIns === 1 ? '' : 's'}, ${counts.value.notes} note${counts.value.notes === 1 ? '' : 's'}, and ${counts.value.reminders} reminder${counts.value.reminders === 1 ? '' : 's'}.`
-      : 'This permanently deletes the board and everything it contains.';
+      : 'This permanently deletes the habit and everything it contains.';
     const anchoredBoards = counts?.ok ? counts.value.anchoredBoards : null;
     const anchorSummary = anchoredBoards === null
       ? 'Habits anchored to this board will lose that anchor. Those habits and their history remain.'
       : anchoredBoards === 0
         ? ''
         : `This also removes the anchor from ${anchoredBoards} habit${anchoredBoards === 1 ? '' : 's'}. ${anchoredBoards === 1 ? 'That habit and its history remain.' : 'Those habits and their history remain.'}`;
-    Alert.alert('Delete Board', [message, anchorSummary].filter(Boolean).join('\n\n'), [
+    Alert.alert('Delete Habit', [message, anchorSummary].filter(Boolean).join('\n\n'), [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Delete Board',
+        text: 'Delete Habit',
         style: 'destructive',
         onPress: () => {
           if (!canEdit()) return;
@@ -397,8 +396,8 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
   }, [boardId, canEdit, editing, nextCommandId, runAttempt, scope]);
 
   if (attempt || completed) return <View style={{ flex: 1, padding: spacing.lg, gap: spacing.md }}>
-    <Stack.Screen options={{ title: editing ? 'Edit Board' : 'Create Board', headerLeft: () => null, headerRight: () => null }} />
-    <AppText>{completed ? 'Your board change was saved.' : saving ? 'Saving board...' : 'Retry to confirm this saved result before making more changes.'}</AppText>
+    <Stack.Screen options={{ title: editing ? 'Edit Habit' : 'Create Habit', headerLeft: () => null, headerRight: () => null }} />
+    <AppText>{completed ? 'Your habit change was saved.' : saving ? 'Saving habit...' : 'Retry to confirm this saved result before making more changes.'}</AppText>
     {error ? <InlineError message={error.message} testID="board-form-error" /> : null}
     {completed ? <PrimaryButton title="Done" onPress={finish} />
       : <PrimaryButton title="Retry" onPress={save} disabled={saving || !scope.active} testID="board-form-retry" />}
@@ -426,7 +425,7 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
         <AppText variant="title2" accessibilityRole="header">
           This board is archived.
         </AppText>
-        <AppText>Restore it from its board page to edit it.</AppText>
+        <AppText>Restore it from its habit page to edit it.</AppText>
         <PrimaryButton title="Back to Boards" onPress={() => router.dismissTo('/')} />
       </View>
     );
@@ -440,18 +439,19 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
     <View style={{ flex: 1, backgroundColor: semanticColor('groupedBackground', scheme) }}>
       <Stack.Screen
         options={{
-          title: editing ? 'Edit Board' : 'Create Board',
+          title: editing ? 'Edit Habit' : 'Create Habit',
           headerLeft: () => (
             <ProductPressable
               onPress={() => router.back()}
               label="Cancel"
               testID="board-form-cancel"
+              style={{ paddingHorizontal: spacing.md }}
             >
               <AppText selectable={false}>Cancel</AppText>
             </ProductPressable>
           ),
           headerRight: () => (
-            <ProductPressable onPress={save} label="Save board" testID="board-form-save">
+            <ProductPressable onPress={save} label="Save habit" testID="board-form-save" style={{ paddingHorizontal: spacing.md }}>
               <AppText variant="headline" selectable={false}>
                 Save
               </AppText>
@@ -473,24 +473,6 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
           </FormRow>
         ) : null}
 
-        {/* live preview uses the same renderers as saved data */}
-        <FormRow>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-            <BoardSymbol symbol={draft.symbol} color={colors.accent} testID="board-symbol-preview" />
-            <View style={{ flexShrink: 1 }}>
-              <AppText variant="headline" numberOfLines={1} selectable={false}>
-                {draft.title.trim().length === 0 ? 'New board' : draft.title}
-              </AppText>
-              <AppText variant="footnote" testID="board-kind-preview">
-                {draft.kind === 'daily' ? 'Daily habit' : 'Count board'}
-              </AppText>
-            </View>
-            <View style={{ flex: 1 }} />
-            {draft.kind === 'count' ? <SevenDayStrip strip={[0, 1, 0, 2, 3, 0, 1, 2, 0, 1, 4, 2, 0, 3]} colors={colors} barHeight={22} barWidth={4} barGap={3} /> : null}
-          </View>
-          {draft.kind === 'daily' ? <DailyStrip strip={[0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1]} colors={colors} /> : null}
-        </FormRow>
-
         <FormRow>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
             <ProductPressable
@@ -506,8 +488,8 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
               <BoardSymbol symbol={draft.symbol} color={colors.accent} size={28} />
             </ProductPressable>
             <TextInput
-              accessibilityLabel="Board name"
-              placeholder="Board name"
+              accessibilityLabel="Habit name"
+              placeholder="Habit name"
               placeholderTextColor={semanticColor('secondaryLabel', scheme) as string}
               value={draft.title}
               onChangeText={(title) => updateDraft({ title })}
@@ -703,8 +685,8 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
 
         {editing ? (
           <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
-            <PrimaryButton title="Archive Board" onPress={confirmArchive} testID="archive-board" />
-            <PrimaryButton title="Delete Board" destructive onPress={confirmDelete} testID="form-delete-board" />
+            <PrimaryButton title="Archive Habit" onPress={confirmArchive} testID="archive-board" />
+            <PrimaryButton title="Delete Habit" destructive onPress={confirmDelete} testID="form-delete-board" />
           </View>
         ) : null}
       </ScrollView>
