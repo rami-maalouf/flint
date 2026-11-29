@@ -134,6 +134,9 @@ export const boardPalette = [
   { name: 'purple', hex: '#8F82FF' },
   { name: 'pink', hex: '#E58BA6' },
   { name: 'blue', hex: '#70A7FF' },
+  { name: 'teal', hex: '#5FD4C4' },
+  { name: 'yellow', hex: '#FFD66B' },
+  { name: 'orange', hex: '#FFB067' },
 ] as const;
 
 // append new icons so existing saved symbols and default indices stay stable

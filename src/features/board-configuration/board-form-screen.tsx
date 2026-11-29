@@ -15,6 +15,7 @@ import { minimumTouchTarget } from '@/foundation/accessibility';
 import { radius, radiusCurve, semanticColor, spacing } from '@/theme';
 
 import { BoardSymbol, SevenDayStrip, deriveBoardColors } from '../boards';
+import { HueSwatch } from './hue-swatch';
 import { formatMinuteOfDay, weekdaySummary } from '../reminders';
 import { InlineError, PrimaryButton, ProductPressable, useScheme } from '../ui';
 import { useProduct, useProductQuery } from '../product-store';
@@ -534,9 +535,23 @@ export function BoardFormScreen({ boardId }: { boardId: BoardId | null }) {
             <ProductPressable
               onPress={() => { if (canEdit()) setCustomColorOpen((current) => !current); }}
               label="Custom color"
+              selected={customColorOpen || !boardPalette.some((entry) => entry.hex === draft.accentHex.toUpperCase())}
               testID="custom-color"
             >
-              <AppText selectable={false}>Custom</AppText>
+              <View
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: radius.capsule,
+                  overflow: 'hidden',
+                  borderWidth: customColorOpen || !boardPalette.some((entry) => entry.hex === draft.accentHex.toUpperCase()) ? 3 : 0,
+                  borderColor: semanticColor('label', scheme),
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <HueSwatch size={32} />
+              </View>
             </ProductPressable>
             {boardPalette.map((entry) => (
               <ProductPressable
