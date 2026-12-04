@@ -1,6 +1,6 @@
-# Proof on every PR, on several cloud iPhones at once.
+# Proof on approved PR revisions, on several cloud iPhones at once.
 #
-# For every pull request that touches the app: find an iOS simulator build with the same
+# For each reviewed PR revision labeled e2e-approved: find an iOS simulator build with the same
 # native fingerprint and repack the pull request's JavaScript into it (about 3 minutes), or
 # make a new build when the native layer changed (about 17 minutes). Then run the e2e
 # suite with TesterArmy's EAS Simulator device provider (@e2e-dev/eas, `easSimulators()`
@@ -18,8 +18,8 @@
 # Deterministic tests need no model; agent steps use the `default` agent (the strong
 # model) unless the `agent` input picks `fast`.
 #
-# Required EAS environment variables (production environment):
-#   EXPO_TOKEN            - auths eas-cli for the simulator sessions (already set)
+# Required EAS environment variables (development environment, E2E job only):
+#   EXPO_TOKEN            - authorizes simulator sessions for this project
 #   GITHUB_TOKEN          - fine-grained PAT with pull request write on this repo
 #   E2E_OAUTH_CREDENTIALS - the ChatGPT login json (~/.config/e2e/oauth.json) for the
 #                           agent steps; the default model in e2e.config.ts. Refreshed
@@ -29,47 +29,40 @@
 #                           Named this way on purpose: ANTHROPIC_API_KEY would also be
 #                           picked up by the agent-fix workflow and bill the api.
 
-name: e2e on EAS Simulator (proof on every PR)
+name: e2e on EAS Simulator (proof on approved PRs)
 
-# a new push to the same branch cancels the run still going, so two runs of one pull
+# a new approved run for the same branch cancels the previous run, so two runs of one pull
 # request never compete for the account's two simulator sessions.
 concurrency:
   cancel_in_progress: true
   group: ${{ workflow.filename }}-${{ github.ref }}
 
 on:
-  pull_request:
-    branches: [main]
-    # only pull requests that can change what the phone shows. docs, specs, and the other
-    # workflows do not lease simulators.
-    paths:
-      - src/**
-      - modules/**
-      - assets/**
-      - tests/e2e/**
-      - e2e.config.ts
-      - app.config.js
-      - app.json
-      - eas.json
-      - package.json
-      - bun.lock
-      - .eas/workflows/e2e-pr.yml
+  # A maintainer reviews the exact revision before admitting code to the QA worker.
+  pull_request_labeled:
+    labels: [e2e-approved]
+    if: ${{ github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false }}
   # manual runs: `eas workflow:run .eas/workflows/e2e-pr.yml -F pr_number=2 -F workers=3`
   workflow_dispatch:
     inputs:
       pr_number:
+        type: string
         description: 'Pull request number to comment on (optional)'
         required: false
       grep:
+        type: string
         description: 'Only run tests whose title matches this pattern (optional)'
         required: false
       workers:
+        type: string
         description: 'How many cloud iPhones to lease at once (default 2; the account allows two concurrent sessions)'
         required: false
       goal:
+        type: string
         description: 'Exploration goal for a manual run (a pull request run uses the PR body)'
         required: false
       agent:
+        type: string
         description: 'Agent from e2e.config.ts for the agent steps: default (strong model) or fast'
         required: false
 
@@ -77,12 +70,13 @@ jobs:
   fingerprint:
     name: Fingerprint the native runtime
     type: fingerprint
-    environment: production
+    environment: preview
 
   get_build:
     name: Find a matching simulator build
     needs: [fingerprint]
     type: get-build
+    environment: preview
     params:
       platform: ios
       profile: sim
@@ -97,7 +91,7 @@ jobs:
     needs: [get_build]
     if: ${{ needs.get_build.outputs.build_id }}
     type: repack
-    environment: production
+    environment: preview
     params:
       build_id: ${{ needs.get_build.outputs.build_id }}
       profile: sim
@@ -107,7 +101,7 @@ jobs:
     needs: [get_build]
     if: ${{ !needs.get_build.outputs.build_id }}
     type: build
-    environment: production
+    environment: preview
     params:
       platform: ios
       profile: sim
@@ -116,7 +110,7 @@ jobs:
     name: Run e2e on EAS Simulators
     after: [repack, build]
     if: ${{ after.repack.outputs.build_id || after.build.outputs.build_id }}
-    environment: production
+    environment: development
     env:
       BUILD_ID: ${{ after.repack.outputs.build_id || after.build.outputs.build_id }}
       PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number || '' }}
@@ -125,7 +119,7 @@ jobs:
       E2E_AGENT: ${{ inputs.agent || 'default' }}
       EXPLORE_GOAL: ${{ inputs.goal || github.event.pull_request.body || '' }}
       EXPLORE_TITLE: ${{ github.event.pull_request.title || '' }}
-      REPO: rami-maalouf/habit-system-fullstack
+      REPO: rami-maalouf/flint
       CI: '1'
       E2E_TELEMETRY_DISABLED: '1'
     steps:

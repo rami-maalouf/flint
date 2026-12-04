@@ -109,10 +109,10 @@ End-to-end tests use e2e; read .agents/skills/e2e/SKILL.md before writing or run
 - On EAS the device is `easSimulators()` from `@e2e-dev/eas` (TesterArmy's official provider,
   reads `EXPO_TOKEN` and the project id from app.json). `tests/e2e/eas-simulator-provider.ts`
   is the earlier hand-written provider, kept for reference and not loaded.
-- Every pull request that touches app code runs the suite on two EAS Simulators through
+- After reviewing a same-repository PR revision, apply the `e2e-approved` label to run the suite on two EAS Simulators through
   `.eas/workflows/e2e-pr.yml`: the pull request's JavaScript is repacked into the matching
   build (native change: full build), then the agent explores the PR title, body, and changed
-  files, and the summary plus one replay link per phone is posted on the PR.
+  files, and the summary plus one replay link per phone is posted on the PR. Reapply the label after reviewing a new revision. Keep QA-only credentials for that worker in the development EAS environment. The preview environment used for build and repack jobs stays free of project secrets.
 - Tests must not call `app.clearState()` on the QA simulator; it holds sample data.
 - EAS Simulator sessions: the account runs two at once. A third `eas simulator:start` waits
   in a queue (eleven minutes observed on 2026-09-30) while the two ready phones idle out.
