@@ -100,7 +100,9 @@ describe('anchor cleanup in board deletion confirmation', () => {
     jest.spyOn(queries, 'getBoardDependentCounts').mockResolvedValueOnce(err('database', 'temporary read failure'));
     await openDelete(root, archived);
     const message = jest.mocked(Alert.alert).mock.calls.at(-1)?.[1];
-    expect(message).toContain('permanently deletes the board and everything it contains');
+    expect(message).toContain(archived
+      ? 'permanently deletes the board and everything it contains'
+      : 'permanently deletes the habit and everything it contains');
     expect(message).toContain('Habits anchored to this board will lose that anchor.');
     expect(message).toContain('Those habits and their history remain.');
     expect(message).not.toMatch(/\d+ habits|undefined|NaN/);
