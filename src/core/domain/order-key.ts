@@ -1,6 +1,7 @@
 // stable sortable text keys with room between neighbors, base-36 fractional
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';
 const MID = 'i';
+export const MAX_ORDER_KEY_DEPTH = 64;
 
 function digitValue(char: string | undefined): number {
   return char === undefined ? 0 : DIGITS.indexOf(char);
@@ -25,7 +26,7 @@ export function orderKeyBetween(a: string | null, b: string | null): string {
     result += DIGITS[lowDigit];
     index += 1;
     /* istanbul ignore next: defensive bound, unreachable through public inputs */
-    if (index > 64) {
+    if (index > MAX_ORDER_KEY_DEPTH) {
       throw new Error('order key depth exceeded');
     }
   }

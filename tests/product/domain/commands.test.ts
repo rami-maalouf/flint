@@ -68,6 +68,45 @@ describe('board commands', () => {
     await harness.db.closeAsync();
   });
 
+  it('preserves active order when a persisted board key needs compaction', async () => {
+    const harness = await createTestHarness();
+    try {
+      const first = await makeBoard(harness);
+      const second = await makeBoard(harness);
+      await harness.db.runAsync('UPDATE boards SET order_key = ? WHERE id = ?', ['1', first]);
+      await harness.db.runAsync('UPDATE boards SET order_key = ? WHERE id = ?', ['i'.repeat(66), second]);
+      const third = await makeBoard(harness);
+      const boards = await listActiveBoards(harness.deps);
+      expect(boards.ok && boards.value.map(board => board.id)).toEqual([first, second, third]);
+      expect(boards.ok && boards.value.every(board => board.orderKey.length <= 64)).toBe(true);
+    } finally {
+      await harness.db.closeAsync();
+    }
+  });
+
+  it('leaves existing order and mutation evidence intact when policy validation rejects create and restore', async () => {
+    const h = await createTestHarness();
+    try {
+      const active = await makeBoard(h);
+      const archived = await makeBoard(h);
+      expect((await archiveBoard(h.deps, { boardId: archived, commandId: h.ids.nextCommandId() })).ok).toBe(true);
+      await h.db.runAsync("UPDATE boards SET order_key = ?, anchor_kind = 'board', anchor_relation = 'after', anchor_board_id = id WHERE id = ?",
+        ['z'.repeat(66), active]);
+      const snapshot = async () => ({
+        boards: await h.db.getAllAsync('SELECT id, order_key, mutation_stamp FROM boards ORDER BY id'),
+        outbox: await h.db.getAllAsync('SELECT * FROM mutation_outbox ORDER BY rowid'),
+      });
+      const before = await snapshot();
+      expect(await createBoard(h.deps, boardInput(h) as never)).toMatchObject({ ok: false, error: { code: 'validation' } });
+      expect(await restoreBoard(h.deps, { boardId: archived, commandId: h.ids.nextCommandId() })).toMatchObject({
+        ok: false, error: { code: 'validation' },
+      });
+      expect(await snapshot()).toEqual(before);
+    } finally {
+      await h.db.closeAsync();
+    }
+  });
+
   it('rejects invalid board fields before any transaction', async () => {
     const harness = await createTestHarness();
     const cases = [

@@ -1,3 +1,5 @@
+import { compactBoardOrder } from './board-order';
+import { MAX_ORDER_KEY_DEPTH } from './order-key';
 import type { ImportBoardV2Draft, OwnV2ImportDraft } from '../export/import-parsers';
 import { readOwnV2Evidence } from '../export/import-parsers';
 import { admitRemoteFacts } from '../persistence/remote-fact-admission';
@@ -123,6 +125,7 @@ export async function importOwnV2(deps: CommandDeps, context: CommandContext, dr
   for (const board of boards) if (board.anchorBoardId !== null) {
     await tx.runAsync('UPDATE boards SET anchor_board_id = ? WHERE id = ?', [board.anchorBoardId, board.sourceId]);
   }
+  if (boards.some(board => board.orderKey.length >= MAX_ORDER_KEY_DEPTH)) await compactBoardOrder(context);
   const checkScopes: { boardId: BoardId; logicalDate: LogicalDate }[] = [];
   for (const check of draft.checkIns) {
     if (!parentIds.has(check.sourceBoardId) || checkIds.has(check.sourceId)) {

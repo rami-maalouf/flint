@@ -24,8 +24,9 @@ export async function prepareBoardPolicyChange(
   context: Pick<CommandContext, 'tx' | 'now' | 'timeZoneId'>,
   changedBoards: readonly CoinPolicyBoard[],
   periodChange?: PeriodChange,
+  orderedBoards?: readonly CoinPolicyBoard[],
 ): Promise<DomainResult<PreparedBoardPolicies>> {
-  const beforeBoards = await listUndeletedBoards(context.tx);
+  const beforeBoards = orderedBoards ?? await listUndeletedBoards(context.tx);
   const changed = new Map(changedBoards.map(board => [board.id, board]));
   const afterBoards = [...beforeBoards.filter(board => !changed.has(board.id)), ...changedBoards];
   const byMember = [];

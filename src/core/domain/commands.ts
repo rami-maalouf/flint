@@ -43,7 +43,8 @@ import { EMPTY_BOARD_ANCHOR, normalizeBoardAnchorFields, validateBoardAnchorGrap
 import type { Board, BoardKind, CheckIn, Reminder, SelectedIcon } from './entities';
 import type { BoardId, CheckInId, CommandId, LogicalDate, ReminderId } from './ids';
 import { isUuidV4 } from './ids';
-import { orderKeyAfter, orderKeyBetween } from './order-key';
+import { compactBoardOrder, planBoardAppend, writeBoardOrder } from './board-order';
+import { MAX_ORDER_KEY_DEPTH, orderKeyAfter, orderKeyBetween } from './order-key';
 import type { DomainResult } from './result';
 import { err, ok } from './result';
 import {
@@ -197,7 +198,7 @@ export async function createBoardInTransaction(
     if (!anchor.ok) return anchor;
   }
   const boardId = deps.ids.uuid() as BoardId;
-  const orderKey = orderKeyAfter(await lastActiveOrderKey(tx));
+  const order = await planBoardAppend(context);
   const prospective: Omit<Board, 'mutationStamp'> = {
     id: boardId,
     kind: input.kind ?? 'count',
@@ -222,15 +223,16 @@ export async function createBoardInTransaction(
     tracksTime: input.kind !== 'daily' && input.tracksTime,
     startOfDayMinute: fields.startOfDayMinute,
     metricsEnabled: input.metricsEnabled,
-    orderKey,
+    orderKey: order.orderKey,
     archivedAt: null,
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
   };
   const today = currentLogicalDate(now, timeZoneId, prospective.startOfDayMinute);
-  const policies = await prepareBoardPolicyChange(deps, context, [prospective], { kind: 'create', boardId, logicalDate: today });
+  const policies = await prepareBoardPolicyChange(deps, context, [prospective], { kind: 'create', boardId, logicalDate: today }, order.ordered);
   if (!policies.ok) return policies;
+  await writeBoardOrder(context, order.changes);
   const mutationStamp = stamp();
   const board: Board = { ...prospective, mutationStamp };
   await insertBoard(tx, board);
@@ -378,10 +380,12 @@ export function restoreBoard(
     }
     const today = currentLogicalDate(now, timeZoneId, board.startOfDayMinute);
     // restored boards go to the end of the active order
-    const orderKey = orderKeyAfter(await lastActiveOrderKey(tx));
+    const order = await planBoardAppend(context);
+    const orderKey = order.orderKey;
     const policies = await prepareBoardPolicyChange(deps, context, [{ ...board, archivedAt: null, orderKey }],
-      { kind: 'restore', boardId: board.id, logicalDate: today });
+      { kind: 'restore', boardId: board.id, logicalDate: today }, order.ordered);
     if (!policies.ok) return policies;
+    await writeBoardOrder(context, order.changes);
     const mutationStamp = stamp();
     await updateBoardRow(tx, {
       ...board,
@@ -561,10 +565,11 @@ export function importSnapshot(
 // can reuse the import mapping without nesting a command transaction.
 export async function importSnapshotInTransaction(
   deps: CommandDeps,
-  { tx, now, timeZoneId, stamp }: CommandContext,
+  context: CommandContext,
   importDraft: LegacyImportDraft,
   earningMode: 'preserve-history',
 ): Promise<DomainResult<ImportSummary>> {
+    const { tx, now, timeZoneId, stamp } = context;
     if (earningMode !== 'preserve-history') {
       return err('validation', 'Import must preserve historical earnings.');
     }
@@ -633,7 +638,10 @@ export async function importSnapshotInTransaction(
       // anything else would poison the high-water mark and break every
       // later generated key, so a malformed key is regenerated instead
       const preservedKey =
-        draft.orderKey !== null && /^[0-9a-z]+$/.test(draft.orderKey) ? draft.orderKey : null;
+        draft.orderKey !== null && draft.orderKey.length < MAX_ORDER_KEY_DEPTH && /^[0-9a-z]+$/.test(draft.orderKey) ? draft.orderKey : null;
+      if (preservedKey === null && lastKey !== null && lastKey.length >= MAX_ORDER_KEY_DEPTH) {
+        lastKey = await compactBoardOrder(context);
+      }
       const orderKey = preservedKey ?? orderKeyAfter(lastKey);
       // every used key folds into the high-water mark, preserved ones
       // included, so later generated keys cannot collide or interleave
