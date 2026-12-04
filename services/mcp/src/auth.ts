@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { cimd } from '@better-auth/cimd';
@@ -39,6 +40,7 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
 
   // the browser identity is the snapback account itself: a successful snapback sign-in
   // creates or reuses the better auth user whose id is the account digest.
+  const accountAttempts = rateLimitStore();
   const snapbackSignIn = {
     id: 'flint-snapback-sign-in',
     endpoints: {
@@ -48,6 +50,10 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
         body: z.object({ email: z.string().min(1).max(320), password: z.string().min(1).max(1024),
           oauth_query: z.string().max(12_000).optional() }),
       }, async ctx => {
+        // also bound attempts per account when a proxy cannot establish the client's address.
+        const accountKey = createHash('sha256').update(ctx.body.email.trim().toLowerCase()).digest('hex');
+        const attempt = await accountAttempts.consume(accountKey, { window: 300, max: 20 });
+        if (!attempt.allowed) throw new APIError('TOO_MANY_REQUESTS');
         let account;
         try {
           account = await verifySignIn(backendUrl, ctx.body.email, ctx.body.password, fetcher);
@@ -82,7 +88,7 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
       customRules: { '/flint/sign-in': { window: 300, max: 10 } } },
     advanced: { cookiePrefix: 'flint-mcp', useSecureCookies: origin.startsWith('https:'),
       defaultCookieAttributes: { httpOnly: true, sameSite: 'lax' as const, path: '/mcp' },
-      // traefik replaces client-supplied forwarding headers with the connecting address.
+      // this per-address limit assumes the ingress sets a trustworthy connecting address.
       ipAddress: { ipAddressHeaders: ['x-forwarded-for'] } },
     plugins: [
       snapbackSignIn,

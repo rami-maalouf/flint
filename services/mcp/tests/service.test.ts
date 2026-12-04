@@ -215,6 +215,16 @@ test('repeated wrong passwords from one address are slowed down', async t => {
   assert.equal(other.status, 303);
 });
 
+test('the browser form byte budget is enforced by the http adapter', async t => {
+  const service = await startService(t, 'http://127.0.0.1:1');
+  for (const path of ['/mcp/sign-in', '/mcp/consent', '/mcp/connections']) {
+    const response = await fetch(service.origin + path, {
+      method: 'POST', headers: { origin: service.origin }, body: 'a'.repeat(16_385),
+    });
+    assert.equal(response.status, 413);
+  }
+});
+
 test('a sign-in tells a wrong password apart from an unreachable flint server', async t => {
   const backendUrl = await startBackend(t);
   const account = await createAccount(backendUrl);
