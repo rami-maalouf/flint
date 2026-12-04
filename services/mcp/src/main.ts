@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { toNodeHandler } from '@modelcontextprotocol/node';
+import { httpHandler } from './http.ts';
 
 import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
@@ -7,7 +7,7 @@ import { loadConfig } from './config.ts';
 const config = loadConfig();
 process.umask(0o077);
 const app = await createApp(config);
-const server = createServer(toNodeHandler(app));
+const server = createServer(httpHandler(app));
 server.listen(config.port, config.host, () => console.log(`flint mcp listening on ${config.host}:${config.port}`));
 
 let stopping = false;

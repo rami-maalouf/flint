@@ -86,9 +86,11 @@ table uploads:
   verified: bool default false
   createdAt: time default now
   unique owner, key
+  cap 128 by owner
   immutable owner, key, partCount, createdAt
   read <- .owner = viewer
   insert <- .owner = viewer
+  delete <- .owner = viewer and not .verified
   update (old, next) <- old.owner = viewer and next.owner = viewer and not old.verified
   online only
 
@@ -102,6 +104,7 @@ table parts:
   cap 640 by upload
   read <- exists uploads[id = .upload, owner = viewer]
   insert <- exists uploads[id = .upload, owner = viewer, verified = false]
+  delete <- exists uploads[id = .upload, owner = viewer, verified = false]
   online only
 
 mutation beginUpload(key: text 64..64, partCount: int 2..640):
@@ -122,6 +125,16 @@ mutation uploadPart(upload: uploads, position: int 0..639, payload: text <=8192)
     return { id: existing.id, digest }
   part = insert parts { upload, position, payload, digest }
   return { id: part.id, digest }
+
+mutation discardIncompleteUpload(upload: uploads): server
+  parent = uploads[upload]
+  if parent = null:
+    return null
+  require parent.owner = viewer and not parent.verified else NOT_DISCARDABLE
+  for part in parts where .upload = upload first 640 by .position:
+    delete parts[part.id]
+  delete uploads[upload]
+  return null
 
 mutation finishUpload(upload: uploads): server
   parent = uploads[upload] ! else NOT_FOUND

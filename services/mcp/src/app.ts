@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createMcpHandler, McpServer, OAuthError, OAuthErrorCode, requireBearerAuth } from '@modelcontextprotocol/server';
+import { createMcpHandler, createRequestStateCodec, McpServer, OAuthError, OAuthErrorCode, requireBearerAuth } from '@modelcontextprotocol/server';
 
 import { Accounts } from './accounts.ts';
 import { createAuth, READ_SCOPE, WRITE_SCOPE, type AccountAuth } from './auth.ts';
@@ -39,11 +39,14 @@ export async function createApp(config: Config, options: { fetch?: typeof fetch 
   });
   // one server per request: the account and scopes come only from the verified token.
   const mcp = createMcpHandler(({ authInfo, era }) => {
-    const { accountId, scopes } = authInfo?.extra?.account as AccountAuth;
-    const server = new McpServer({ name: 'flint', version: '1.0.0' }, { instructions: INSTRUCTIONS });
+    const { accountId, clientId, scopes } = authInfo?.extra?.account as AccountAuth;
+    const approval = createRequestStateCodec<string>({
+      key: config.secret, bind: () => JSON.stringify(['claim_reward', accountId, clientId]),
+    });
+    const server = new McpServer({ name: 'flint', version: '1.0.0' }, { instructions: INSTRUCTIONS, requestState: { verify: approval.verify } });
     const context = { accountId, scopes: new Set(scopes), accounts: ready, era };
     registerReadTools(server, context);
-    if (context.scopes.has(WRITE_SCOPE)) registerWriteTools(server, context);
+    if (context.scopes.has(WRITE_SCOPE)) registerWriteTools(server, context, approval);
     return server;
   }, { legacy: 'stateless' });
 

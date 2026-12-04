@@ -198,7 +198,7 @@ describe('board detail states', () => {
     await press('form-delete-board');
     await settle();
     expect(alertSpy).toHaveBeenCalledWith(
-      'Delete Board',
+      'Delete Habit',
       expect.stringContaining('6 check-ins'),
       expect.any(Array),
     );
@@ -415,7 +415,7 @@ describe('stale sheets against removed records', () => {
     await settle();
     // dependent counts fall back to the generic message for a missing board
     expect(alertSpy).toHaveBeenCalledWith(
-      'Delete Board',
+      'Delete Habit',
       expect.any(String),
       expect.any(Array),
     );

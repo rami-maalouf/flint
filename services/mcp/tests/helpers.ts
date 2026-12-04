@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { TestContext } from 'node:test';
 import { auth, Client, StreamableHTTPClientTransport, type OAuthClientProvider } from '@modelcontextprotocol/client';
-import { toNodeHandler } from '@modelcontextprotocol/node';
+import { httpHandler } from '../src/http.ts';
 import { signup } from 'snapback4/auth';
 import { createClient } from 'snapback4/client';
 import { startDev } from 'snapback4/proof';
@@ -79,7 +79,7 @@ export const command = () => randomUUID() as CommandId;
 // the mcp service on an ephemeral loopback port, with a private data directory.
 export async function startService(t: TestContext, backendUrl: string) {
   const dataDir = mkdtempSync(join(tmpdir(), 'flint-mcp-test-'));
-  let dispatch: ReturnType<typeof toNodeHandler> | undefined;
+  let dispatch: ReturnType<typeof httpHandler> | undefined;
   const server = createServer((request, response) => void dispatch?.(request, response));
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   const address = server.address();
@@ -87,7 +87,7 @@ export async function startService(t: TestContext, backendUrl: string) {
   const origin = `http://127.0.0.1:${address.port}`;
   const config = { origin, backendUrl, dataDir, host: '127.0.0.1', port: address.port, secret: randomBytes(32).toString('hex') };
   let app = await createApp(config);
-  dispatch = toNodeHandler(app);
+  dispatch = httpHandler(app);
   t.after(async () => {
     server.closeAllConnections();
     await new Promise(done => server.close(done));
@@ -101,7 +101,7 @@ export async function startService(t: TestContext, backendUrl: string) {
       await app.close();
       if (options.dropReplicas) rmSync(join(dataDir, 'accounts'), { recursive: true, force: true });
       app = await createApp(config);
-      dispatch = toNodeHandler(app);
+      dispatch = httpHandler(app);
     },
   };
 }

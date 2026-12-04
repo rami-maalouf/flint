@@ -89,6 +89,8 @@ test('private sync preserves changes and immutable variants', { timeout: 120_000
         }))));
       }
       await sent(alice.mutate(api.finishUpload, { upload: upload.id }));
+      const discard = await alice.mutate(api.discardIncompleteUpload, { upload: upload.id });
+      assert.equal(discard.state, 'failed');
       const row = await sent(alice.mutate(api.uploadRecord, {
         ...record({ payload: '' }), body: upload.id, digest,
       }));
@@ -119,6 +121,31 @@ test('private sync preserves changes and immutable variants', { timeout: 120_000
       assert.equal(empty.state, 'failed');
       const long = await alice.mutate(api.uploadRecord, record({ payload: 'a'.repeat(8193) }));
       assert.equal(long.state, 'failed');
+    });
+    await t.test('an account can reclaim an incomplete upload and reuse its key', async () => {
+      const input = { key: '3'.repeat(64), partCount: 2 };
+      const upload = await sent(alice.mutate(api.beginUpload, input));
+      await sent(alice.mutate(api.uploadPart, { upload: upload.id, position: 1, payload: 'last' }));
+      await bob.mutate(api.discardIncompleteUpload, { upload: upload.id });
+      const intact = await alice.query(api.bodyParts, { upload: upload.id, after: 0 });
+      assert.equal(intact.data.length, 1);
+      await sent(alice.mutate(api.discardIncompleteUpload, { upload: upload.id }));
+      const retry = await sent(alice.mutate(api.beginUpload, input));
+      const empty = await alice.query(api.bodyParts, { upload: retry.id, after: 0 });
+      assert.deepEqual(empty.data, []);
+    });
+    await t.test('the multipart budget is per owner and permits retries at capacity', async () => {
+      const limited = await account();
+      const input = index => ({ key: index.toString(16).padStart(64, '0'), partCount: 2 });
+      for (let index = 0; index < 128; index++) {
+        await sent(limited.mutate(api.beginUpload, input(index)));
+      }
+      const overflow = await limited.mutate(api.beginUpload, input(128));
+      assert.equal(overflow.state, 'failed');
+      await sent(bob.mutate(api.beginUpload, input(128)));
+      const retry = await sent(limited.mutate(api.beginUpload, input(0)));
+      await sent(limited.mutate(api.discardIncompleteUpload, { upload: retry.id }));
+      await sent(limited.mutate(api.beginUpload, input(128)));
     });
     await t.test('malformed clock stamps cannot poison newer edits', async () => {
       for (const mutationStamp of ['z'.repeat(22), '01790000000000-zzzz!-device', '01790000000000-00001-device.']) {

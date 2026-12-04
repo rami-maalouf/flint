@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { acceptedContent, inputRequired, type McpServer, type ServerContext } from '@modelcontextprotocol/server';
+import { acceptedContent, inputRequired, type McpServer, type RequestStateCodec, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { createCheckIn, undoCreatedCheckIn } from '../../../../src/core/domain/check-in-commands.ts';
@@ -22,7 +22,7 @@ const confirmation = z.object({ confirm: z.boolean().describe('Claim this reward
 // retries are recognized from data that syncs with the account, not from server-local state:
 // a check-in stores its command id as its idempotency key, and a claim's ledger id is derived
 // from its operation. a rebuilt replica therefore still finds the original effect after a pull.
-export function registerWriteTools(server: McpServer, { accountId, accounts, era }: ToolContext) {
+export function registerWriteTools(server: McpServer, { accountId, accounts, era }: ToolContext, approval: RequestStateCodec<string>) {
   const commandDeps = (db: SqlDatabase, zone: string) => ({ db, clock: clockAt(zone), ids: { uuid: randomUUID }, hashing });
 
   defineTool(server, 'create_checkin', {
@@ -97,7 +97,8 @@ export function registerWriteTools(server: McpServer, { accountId, accounts, era
     annotations: { readOnlyHint: false, destructiveHint: true },
   }, async (input, ctx) => {
     const claimId = derivedUuid('claim_reward', input.operationId, 'ledger');
-    const answer = await confirm(server, era, ctx, () => accounts.run(accountId, 'read', async db => {
+    const claim = JSON.stringify([input.operationId, input.rewardId, input.rewardVersion, input.timeZone]);
+    const answer = await confirm(server, era, ctx, approval, claim, () => accounts.run(accountId, 'read', async db => {
       const claimed = await db.getFirstAsync('SELECT 1 FROM coin_ledger WHERE id = ?', [claimId]);
       if (claimed) return null;
       const preview = unwrap(await getRewardClaimPreview({ db, clock: clockAt(input.timeZone) }, input.rewardId as RewardId));
@@ -140,14 +141,16 @@ export function registerWriteTools(server: McpServer, { accountId, accounts, era
 // returns an input-required result and the client retries with the answer. the 2025 protocol is
 // served statelessly, so nothing can be asked mid-call; those clients rely on the preview step
 // and their own approval prompt for tools that are not read-only.
-async function confirm(server: McpServer, era: ToolContext['era'], ctx: ServerContext, message: () => Promise<string | null>) {
+async function confirm(server: McpServer, era: ToolContext['era'], ctx: ServerContext,
+  approval: RequestStateCodec<string>, claim: string, message: () => Promise<string | null>) {
   if (era !== 'modern' || !server.server.getClientCapabilities()?.elicitation) return 'confirmed';
   const answered = ctx.mcpReq.inputResponses?.confirm;
   if (answered !== undefined) {
+    if (ctx.mcpReq.requestState<string>() !== claim) return 'declined';
     return acceptedContent(ctx.mcpReq.inputResponses, 'confirm', confirmation)?.confirm === true ? 'confirmed' : 'declined';
   }
   const text = await message();
   // an already completed claim replays without asking again.
   if (text === null) return 'confirmed';
-  return inputRequired({ inputRequests: { confirm: inputRequired.elicit({ message: text, requestedSchema: confirmation }) } });
+  return inputRequired({ requestState: await approval.mint(claim, ctx), inputRequests: { confirm: inputRequired.elicit({ message: text, requestedSchema: confirmation }) } });
 }

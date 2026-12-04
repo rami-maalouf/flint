@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { cimd } from '@better-auth/cimd';
@@ -35,11 +36,11 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
 
   const db = new DatabaseSync(join(config.dataDir, 'auth.sqlite'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000');
-  let revokeRefreshTokens = async (_accountId: string) => {};
-  const credentials = new Credentials(db, secret, backendUrl, fetcher, Date.now, accountId => revokeRefreshTokens(accountId));
+  const credentials = new Credentials(db, secret, backendUrl, fetcher);
 
   // the browser identity is the snapback account itself: a successful snapback sign-in
   // creates or reuses the better auth user whose id is the account digest.
+  const accountAttempts = rateLimitStore();
   const snapbackSignIn = {
     id: 'flint-snapback-sign-in',
     endpoints: {
@@ -49,6 +50,10 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
         body: z.object({ email: z.string().min(1).max(320), password: z.string().min(1).max(1024),
           oauth_query: z.string().max(12_000).optional() }),
       }, async ctx => {
+        // also bound attempts per account when a proxy cannot establish the client's address.
+        const accountKey = createHash('sha256').update(ctx.body.email.trim().toLowerCase()).digest('hex');
+        const attempt = await accountAttempts.consume(accountKey, { window: 300, max: 20 });
+        if (!attempt.allowed) throw new APIError('TOO_MANY_REQUESTS');
         let account;
         try {
           account = await verifySignIn(backendUrl, ctx.body.email, ctx.body.password, fetcher);
@@ -83,12 +88,13 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
       customRules: { '/flint/sign-in': { window: 300, max: 10 } } },
     advanced: { cookiePrefix: 'flint-mcp', useSecureCookies: origin.startsWith('https:'),
       defaultCookieAttributes: { httpOnly: true, sameSite: 'lax' as const, path: '/mcp' },
-      // traefik replaces client-supplied forwarding headers with the connecting address.
+      // this per-address limit assumes the ingress sets a trustworthy connecting address.
       ipAddress: { ipAddressHeaders: ['x-forwarded-for'] } },
     plugins: [
       snapbackSignIn,
       jwt(),
       mcp({
+        customAccessTokenClaims: ({ user }) => ({ flint_grant: user ? credentials.grantGeneration(user.id) : undefined }),
         loginPage: '/mcp/sign-in', consentPage: '/mcp/consent', resource, scopes: SCOPES,
         clientRegistrationDefaultScopes: SCOPES,
         grantTypes: ['authorization_code', 'refresh_token'],
@@ -101,9 +107,16 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
   await (await getMigrations(authOptions)).runMigrations();
   const auth = betterAuth(authOptions);
   const context = await auth.$context;
-  revokeRefreshTokens = async accountId => {
-    await context.adapter.deleteMany({ model: 'oauthRefreshToken', where: [{ field: 'userId', value: accountId }] });
-  };
+  // the same sqlite statement removes the credential and every grant issued under it.
+  db.exec(`CREATE TRIGGER IF NOT EXISTS flint_revoke_grants AFTER DELETE ON flint_accounts BEGIN
+    -- upstream loss cancels active connections and their browser sessions. after a voluntary
+    -- last disconnect the consents are already gone and the owner can keep managing connections.
+    DELETE FROM session WHERE userId = OLD.account_id AND EXISTS (
+      SELECT 1 FROM oauthConsent WHERE userId = OLD.account_id
+    );
+    DELETE FROM oauthRefreshToken WHERE userId = OLD.account_id;
+    DELETE FROM oauthConsent WHERE userId = OLD.account_id;
+  END`);
 
   // access tokens are verified locally against this server's own keys. a token is accepted only
   // while the consent that issued it exists and the account still has a snapback session, so a
@@ -125,7 +138,10 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
       scopes.some(scope => !granted.includes(scope))) {
       throw new Error('The connection was disconnected.');
     }
-    if (!credentials.load(payload.sub)) throw new Error('The account must sign in again.');
+    const generation = credentials.grantGeneration(payload.sub);
+    if (generation === undefined || (payload.flint_grant ?? null) !== generation || !credentials.load(payload.sub)) {
+      throw new Error('The account must sign in again.');
+    }
     return { token, clientId, scopes, expiresAt: payload.exp, resource: new URL(resource),
       extra: { account: { accountId: payload.sub, clientId, scopes } satisfies AccountAuth } };
   }
@@ -240,7 +256,6 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
 
   async function forgetAccount(accountId: string): Promise<void> {
     const session = credentials.delete(accountId);
-    await revokeRefreshTokens(accountId);
     if (session) await endSession(backendUrl, session, fetcher);
     await options.onDisconnected(accountId);
   }

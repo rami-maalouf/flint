@@ -1123,6 +1123,23 @@ describe('import hardening', () => {
     await harness.db.closeAsync();
   });
 
+  it('continues a legacy import across the key compaction boundary', async () => {
+    const harness = await createTestHarness();
+    try {
+      const boards = ['z'.repeat(63), null, null].map((orderKey, index) => boardDraft({
+        sourceId: harness.ids.uuid(), title: String(index), orderKey, archivedAtUtc: index === 1 ? harness.clock.utcMs : null,
+      }));
+      expect(await importSnapshot(harness.deps, {
+        commandId: harness.ids.nextCommandId(), draft: { source: 'own', boards, reminders: [], checkIns: [] },
+      })).toMatchObject({ ok: true, value: { boardsCreated: 3 } });
+      const rows = await harness.db.getAllAsync<{ title: string; order_key: string }>('SELECT title, order_key FROM boards ORDER BY order_key, id');
+      expect(rows.map(row => row.title)).toEqual(['0', '1', '2']);
+      expect(new Set(rows.map(row => row.order_key)).size).toBe(3);
+    } finally {
+      await harness.db.closeAsync();
+    }
+  });
+
   it('folds preserved order keys into the generator high-water mark', async () => {
     const harness = await createTestHarness();
     const result = await importSnapshot(harness.deps, {

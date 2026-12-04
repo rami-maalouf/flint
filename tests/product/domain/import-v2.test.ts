@@ -48,6 +48,15 @@ describe('own format 2 public import transaction', () => {
   beforeEach(async () => { h = await createTestHarness(); });
   afterEach(async () => { jest.restoreAllMocks(); await h.db.closeAsync(); });
 
+  it('compacts imported ordering metadata in the same transaction and preserves relative order', async () => {
+    const result = await importSnapshot(h.deps, { commandId: h.ids.nextCommandId(), draft: draft({
+      boards: [{ ...board(1), orderKey: 'i'.repeat(66) }, board(2)],
+    }) });
+    expect(result).toMatchObject({ ok: true, value: { boardsCreated: 2 } });
+    expect(await h.db.getAllAsync('SELECT id, order_key FROM boards ORDER BY order_key, id'))
+      .toEqual([{ id: id(2), order_key: '1' }, { id: id(1), order_key: '3' }]);
+  });
+
   it('preserves forward anchors, exact periods and old hidden Daily payload without inferring earning evidence', async () => {
     const input = { commandId: h.ids.nextCommandId(), draft: draft({ boards: [board(1, 2), { ...board(2), periods: [] }],
       checkIns: [{ sourceId: id(3), sourceBoardId: id(1), logicalDate: '2030-01-03', occurredAtUtc: 1900000000123.5,

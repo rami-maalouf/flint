@@ -1,5 +1,11 @@
 # Checkpoints
 
+## Security remediation (2026-12-04)
+
+Board creation, restoration and backup import now handle exhausted ordering keys. MCP sessions, backup recovery, reward approvals, sign-in limits, browser form handling, multipart quotas and CI job inputs were updated on `fix/audit-remediation`.
+
+Local validation passed on Node 24.22.2: 216 Jest suites with 3,128 tests, lint, typecheck, native and backend gates, and 18 MCP tests. Independent board-order review identified two transaction and ordering regressions that were fixed and covered before the final run. QA credentials, production edge settings and the 128-upload quota need deployment verification.
+
 ## Public repository visibility (2026-10-30)
 
 1. Rami authorized making `rami-maalouf/flint` public. Changed GitHub visibility and verified anonymous GitHub API access returns HTTP 200 with `private: false`.
