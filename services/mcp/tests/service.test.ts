@@ -176,6 +176,10 @@ test('disconnecting an app from the connections page stops its access immediatel
 
 test('a signed-out flint session asks the user to reconnect, then sends the client back to sign-in', async t => {
   const { client, backendUrl, account, provider, service } = await connectedAccount(t);
+  const oldAccess = provider.tokens()!.access_token;
+  const oldAccessStatus = async () => (await fetch(service.origin + '/mcp', {
+    headers: { authorization: 'Bearer ' + oldAccess },
+  })).status;
   await logoutAll(backendUrl, account.session.token);
   const result = await client.callTool({ name: 'list_habits', arguments: {} });
   assert.equal(result.isError, true);
@@ -183,7 +187,14 @@ test('a signed-out flint session asks the user to reconnect, then sends the clie
   // the token and its refresh token are no longer accepted, so a standard client starts its oauth flow again.
   await assert.rejects(client.callTool({ name: 'list_habits', arguments: {} }), /Unauthorized|401/i);
   assert.equal(await auth(provider, { serverUrl: `${service.origin}/mcp` }), 'REDIRECT');
+  const page = browser(service.origin);
+  assert.equal((await page.post('/mcp/connections', {
+    action: 'sign-in', email: account.email, password: account.password,
+  })).status, 303);
+  assert.match(await (await page.get('/mcp/connections')).text(), /No apps are connected/);
+  assert.equal(await oldAccessStatus(), 401);
   await authorize(service.origin, provider, account);
+  assert.equal(await oldAccessStatus(), 401);
   assert.ok((await call<{ habits: unknown[] }>(client, 'list_habits')).habits.length > 0);
 });
 

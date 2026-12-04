@@ -45,7 +45,7 @@ Check the pinned CLI's help before future releases. Initial deployment is releas
 
 ## Backups and restoration
 
-`backup-oracle.sh`, installed as `/opt/habit-system-fullstack/backup.sh`, stops the Habit System backend and the MCP server, archives the entire backend deployment including SQLite sidecars/assets/releases and, separately, `/var/lib/flint-mcp`, and restarts both through a trap. Archives are private mode 0600 in `/var/backups/habit-system-fullstack`.
+`backup-oracle.sh`, installed as `/opt/habit-system-fullstack/backup.sh`, stops the Habit System backend and the MCP server, archives the entire backend deployment including SQLite sidecars/assets/releases and, separately, only the MCP account replicas under `/var/lib/flint-mcp/accounts`, and restarts both through a trap. Archives are private mode 0600 in `/var/backups/habit-system-fullstack`.
 
 The timer runs daily at 04:00 UTC plus up to five minutes of jitter, including missed runs after reboot. Initial next run: 2026-10-31 04:04:24 UTC. Sync briefly pauses during backup; local commands continue offline. Retention and ongoing off-host replication are not automated. Monitor disk usage and transfer archives to independent storage; the rehearsal includes one such off-host copy in ignored private artifacts.
 
@@ -54,6 +54,8 @@ ssh oracle sudo /opt/habit-system-fullstack/backup.sh /var/backups/habit-system-
 ```
 
 Restore into a new empty directory using the same binary, preserve permissions/ownership, and serve it on a separate loopback port. Verify authentication and record contents before replacing a live deployment. The final rehearsal used `/var/lib/habit-system-fullstack/restore-20261030T165358`, port 4412, and temporary unit `habit-system-restore-qa-final`. Authentication passed and all five record payloads/digests matched the live snapshot, including the native offline check and coin. The temporary unit was stopped. Restoration cannot undo external effects.
+
+For MCP recovery, stop the MCP service and stage a fresh empty state directory owned by `habitmcp` with mode 0700. Restore only the `flint-mcp/accounts` subtree from the MCP archive into that directory as `accounts/`, preserving its ownership and private permissions. This also applies to older archives containing the whole MCP state directory. Use this staged directory as the new `/var/lib/flint-mcp` before starting the service. Flint creates a fresh auth database and signing keys at startup. All assistants must authorize again, including re-registering dynamic clients. An in-place overlay could preserve stale authorization state.
 
 ## Integration and capabilities
 

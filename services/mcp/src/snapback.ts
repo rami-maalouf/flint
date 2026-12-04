@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { login, logout, refreshSession, type Session } from 'snapback4/auth';
 import { createClient } from 'snapback4/client';
@@ -51,14 +51,22 @@ export class Credentials {
   private readonly key: Buffer;
   private readonly refreshing = new Map<string, Promise<Session | null>>();
 
-  // onLost runs when a session is dropped, so the account's oauth refresh tokens can be revoked too.
   constructor(private readonly db: DatabaseSync, secret: string, private readonly backendUrl: string,
-    private readonly fetcher: typeof fetch = fetch, private readonly now: () => number = Date.now,
-    private readonly onLost: (accountId: string) => Promise<void> = async () => {}) {
+    private readonly fetcher: typeof fetch = fetch, private readonly now: () => number = Date.now) {
     this.key = Buffer.from(hkdfSync('sha256', secret, 'flint-mcp', 'snapback-session', 32));
     db.exec(`CREATE TABLE IF NOT EXISTS flint_accounts (
       account_id TEXT PRIMARY KEY, principal TEXT NOT NULL, nonce BLOB NOT NULL, sealed BLOB NOT NULL,
       expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+    // existing credentials retain their grants until the credential is dropped.
+    if (!db.prepare('PRAGMA table_info(flint_accounts)').all().some(column => column.name === 'grant_generation')) {
+      db.exec('ALTER TABLE flint_accounts ADD COLUMN grant_generation TEXT');
+    }
+  }
+
+  grantGeneration(accountId: string): string | null | undefined {
+    const row = this.db.prepare('SELECT grant_generation FROM flint_accounts WHERE account_id = ?')
+      .get(accountId) as { grant_generation: string | null } | undefined;
+    return row?.grant_generation;
   }
 
   // stores the newest session and returns the one it replaced, for logout.
@@ -67,10 +75,11 @@ export class Credentials {
     const nonce = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', this.key, nonce).setAAD(Buffer.from(accountId));
     const sealed = Buffer.concat([cipher.update(JSON.stringify(session), 'utf8'), cipher.final(), cipher.getAuthTag()]);
-    this.db.prepare(`INSERT INTO flint_accounts VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET
+    this.db.prepare(`INSERT INTO flint_accounts (account_id, principal, nonce, sealed, expires_at, updated_at, grant_generation)
+      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET
       principal = excluded.principal, nonce = excluded.nonce, sealed = excluded.sealed,
       expires_at = excluded.expires_at, updated_at = excluded.updated_at`)
-      .run(accountId, session.principal, nonce, sealed, session.expiresAt, this.now());
+      .run(accountId, session.principal, nonce, sealed, session.expiresAt, this.now(), randomUUID());
     return previous && previous.token !== session.token ? previous : null;
   }
 
@@ -100,8 +109,6 @@ export class Credentials {
   // account's oauth refresh tokens go too, so clients start sign-in instead of looping on 401s.
   async deleteIfCurrent(accountId: string, token: string): Promise<boolean> {
     if (this.load(accountId)?.token !== token) return false;
-    // tokens first: if revoking fails, the session stays and the next attempt repeats both.
-    await this.onLost(accountId);
     this.delete(accountId);
     return true;
   }
