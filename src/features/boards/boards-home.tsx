@@ -221,11 +221,6 @@ export function BoardsHomeScreen() {
     reachesBottomEdge: !layoutPreference.error && !quickError && !undoVisible,
     bottomSafeArea: insets.bottom,
   });
-  const boardList = boards.status === 'ready' ? boards.value : null;
-  const glowColors = useMemo(
-    () => [...new Set((boardList ?? []).map((card) => card.board.accentHex))].slice(0, 3),
-    [boardList],
-  );
 
   // keep the scroll view in the first native descendant chain for ios edge effects.
   return (
@@ -313,8 +308,8 @@ export function BoardsHomeScreen() {
           data={boards.value}
           onScroll={onScroll}
           scrollEventThrottle={16}
-          ListHeaderComponent={<OverscrollGlow edge="top" colors={glowColors} contentPadding={spacing.lg} contentGap={spacing.lg} />}
-          ListFooterComponent={<OverscrollGlow edge="bottom" colors={glowColors} contentPadding={spacing.lg} contentGap={spacing.lg} />}
+          ListHeaderComponent={<OverscrollGlow edge="top" contentPadding={spacing.lg} contentGap={spacing.lg} />}
+          ListFooterComponent={<OverscrollGlow edge="bottom" contentPadding={spacing.lg} contentGap={spacing.lg} />}
           keyExtractor={(card) => card.board.id}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg,
