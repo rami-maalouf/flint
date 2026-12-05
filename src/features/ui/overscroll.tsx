@@ -1,5 +1,5 @@
 // overscroll makes the app feel alive: pulling a list past its top or bottom
-// edge lights a moving aurora in the flame colors behind the content, makes the accent
+// edge lights scattered, drifting lights in the flame colors behind the content, makes the accent
 // buttons glow, and lets the content spread a little like a stretched rope.
 // everything is driven from the scroll offset on the ui thread; react never
 // re-renders during a pull.
@@ -18,13 +18,13 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Defs, Ellipse, LinearGradient, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 
 import { useReducedMotion } from '@/foundation/accessibility/use-reduced-motion';
 
 import { brandFlameColors } from './brand-colors';
-import { auroraMotion, overscrollDistances, overscrollIntensity, overscrollSpread } from './overscroll-math';
+import { lightMotion, overscrollDistances, overscrollIntensity, overscrollSpread } from './overscroll-math';
 
 export type Overscroll = {
   // points past the top and bottom edges, written on the ui thread
@@ -95,28 +95,30 @@ type OverscrollGlowProps = {
   maxOpacity?: number;
 };
 
-// how far the light runs on behind the content before it fades out, so the
-// pulled edge shows no hard line
-const glowBleed = 120;
-// overlapping curtains, so the flame colors weave into each other
-const curtainCount = 5;
-// one full aurora loop
-const auroraLoopMs = 12000;
+// one full loop of the drifting lights
+const lightLoopMs = 12000;
 
-// an aurora in the flame colors that sits at the content edge, inside the
-// scroll view, so it shows in the gap a pull opens. it must stay inside the
-// scroll content: ios scroll edge effects find the scroll view through the
-// first child chain of the screen. the curtains move only while the list is
-// pulled, and stand still under reduce motion.
+// a few soft lights scattered at different distances from the content, with
+// dark space between them. x is a fraction of the width, distance is points
+// from the content edge, radius is points, tone picks a flame color.
+const lights = [
+  { x: 0.14, distance: 30, radius: 80, tone: 0 },
+  { x: 0.62, distance: 10, radius: 60, tone: 2 },
+  { x: 0.9, distance: 110, radius: 95, tone: 1 },
+  { x: 0.38, distance: 170, radius: 70, tone: 3 },
+  { x: 0.78, distance: 260, radius: 85, tone: 0 },
+  { x: 0.2, distance: 330, radius: 105, tone: 2 },
+] as const;
+
+// lights in the flame colors scattered in the gap a pull opens. they sit
+// inside the scroll content at the content edge, behind the content: ios
+// scroll edge effects find the scroll view through the first child chain of
+// the screen. the lights drift only while the list is pulled, spread further
+// out as the pull grows, and stand still under reduce motion.
 export function OverscrollGlow({ edge, contentPadding, contentGap, maxOpacity = 1 }: OverscrollGlowProps) {
   const overscroll = useOverscrollContext();
-  // as tall as the window, so even a long "rope climb" pull opens no gap
-  // the light does not fill; a small pull shows only the core near the content
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const glowHeight = windowHeight + glowBleed;
+  const { width: windowWidth } = useWindowDimensions();
   const isTop = edge === 'top';
-  // the content edge inside the light, as a fraction of its height
-  const edgeAt = isTop ? windowHeight / glowHeight : glowBleed / glowHeight;
   const time = useSharedValue(0);
 
   useAnimatedReaction(
@@ -130,7 +132,7 @@ export function OverscrollGlow({ edge, contentPadding, contentGap, maxOpacity = 
         // each repeat starts again from here; the waves are whole loops, so
         // the jump back is seamless and a new pull resumes where the last ended
         time.value = withRepeat(
-          withTiming(time.value + 1, { duration: auroraLoopMs, easing: Easing.linear }), -1, false,
+          withTiming(time.value + 1, { duration: lightLoopMs, easing: Easing.linear }), -1, false,
         );
       } else {
         cancelAnimation(time);
@@ -141,100 +143,73 @@ export function OverscrollGlow({ edge, contentPadding, contentGap, maxOpacity = 
   const containerStyle = useAnimatedStyle(() => {
     if (!overscroll) return { opacity: 0 };
     const intensity = overscrollIntensity(isTop ? overscroll.top.value : overscroll.bottom.value);
-    const grow = overscroll.reduceMotion ? 1 : 0.7 + 0.5 * intensity;
     // faint at a small pull, full well before the pull ends
-    return { opacity: Math.min(1, 1.5 * intensity) * maxOpacity, transform: [{ scaleY: grow }] };
+    return { opacity: Math.min(1, 1.5 * intensity) * maxOpacity };
   });
 
   if (!overscroll) return null;
+  const width = windowWidth;
   return (
     <View pointerEvents="none" style={[overscrollGlowLayer, { height: 0, [isTop ? 'marginBottom' : 'marginTop']: -contentGap }]}>
       <Animated.View
         testID={`overscroll-glow-${edge}`}
+        // a zero-height line at the content edge; the lights hang off it
         style={[{
-          position: 'absolute', left: -contentPadding, right: -contentPadding, height: glowHeight,
-          // the light grows away from the content edge
-          transformOrigin: ['50%', edgeAt * glowHeight, 0],
-          ...(isTop ? { bottom: contentPadding - glowBleed } : { top: contentPadding - glowBleed }),
+          position: 'absolute', left: -contentPadding, width, height: 0,
+          ...(isTop ? { bottom: contentPadding } : { top: contentPadding }),
         }, containerStyle]}
       >
-        {Array.from({ length: curtainCount }, (_, index) => (
-          <AuroraCurtain key={index} index={index} isTop={isTop} edgeAt={edgeAt}
-            width={windowWidth + 2 * contentPadding} height={glowHeight} time={time} />
+        {lights.map((light, index) => (
+          <ScatteredLight key={index} index={index} light={light} isTop={isTop} width={width} time={time} />
         ))}
       </Animated.View>
     </View>
   );
 }
 
-type AuroraCurtainProps = {
+type ScatteredLightProps = {
   index: number;
+  light: (typeof lights)[number];
   isTop: boolean;
-  edgeAt: number;
   width: number;
-  height: number;
   time: SharedValue<number>;
 };
 
-// one soft curtain: one flame color at the content edge that turns into the
-// next flame color further out, faded at its sides and behind the content
-function AuroraCurtain({ index, isTop, edgeAt, width, height, time }: AuroraCurtainProps) {
+function ScatteredLight({ index, light, isTop, width, time }: ScatteredLightProps) {
   const overscroll = useOverscrollContext();
-  const near = brandFlameColors[index % brandFlameColors.length];
-  const far = brandFlameColors[(index + 1) % brandFlameColors.length];
-  const center = (index + 0.5) / curtainCount;
-  // the curtains also drift apart a little as the pull grows
-  const drift = (center - 0.5) * 2;
+  const color = brandFlameColors[light.tone % brandFlameColors.length];
+  const { radius } = light;
   const style = useAnimatedStyle(() => {
-    const motion = auroraMotion(time.value, index);
+    const motion = lightMotion(time.value, index);
     const intensity = !overscroll || overscroll.reduceMotion
       ? 0
       : overscrollIntensity(isTop ? overscroll.top.value : overscroll.bottom.value);
+    // the lights climb away from the content as the pull grows
+    const away = light.distance * (0.6 + 0.8 * intensity) + motion.dy * radius;
     return {
       opacity: motion.flicker,
       transform: [
-        { translateX: motion.sway * width + drift * 28 * intensity },
-        { skewX: `${motion.bend}deg` },
-        { scaleX: motion.breathe },
+        { translateX: motion.dx * radius },
+        { translateY: isTop ? -away : away },
+        { scale: motion.scale },
       ],
     };
   });
-  const id = `overscroll-aurora-${isTop ? 't' : 'b'}-${index}`;
-  // stops along the height: full near color at the content edge, the far
-  // color further out, and a fade behind the content
-  const out = isTop ? -1 : 1;
-  const stops = [
-    { offset: edgeAt + out * 0.85 * (isTop ? edgeAt : 1 - edgeAt), color: far, opacity: 0 },
-    { offset: edgeAt + out * 0.55 * (isTop ? edgeAt : 1 - edgeAt), color: far, opacity: 0.75 },
-    { offset: edgeAt + out * 0.12 * (isTop ? edgeAt : 1 - edgeAt), color: near, opacity: 1 },
-    { offset: edgeAt, color: near, opacity: 1 },
-    { offset: isTop ? 1 : 0, color: near, opacity: 0 },
-  ].sort((a, b) => a.offset - b.offset);
+  const id = `overscroll-light-${isTop ? 't' : 'b'}-${index}`;
   return (
-    // twice the light's width, so a curtain that sways, leans or stretches
-    // never shows the edge of its own view
     <Animated.View style={[{
-      position: 'absolute', top: 0, bottom: 0, left: -width / 2, width: width * 2,
-      transformOrigin: ['50%', edgeAt * height, 0],
+      position: 'absolute', width: radius * 2, height: radius * 2,
+      left: light.x * width - radius, top: -radius,
     }, style]}>
-      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 200 100">
+      <Svg width="100%" height="100%" viewBox="0 0 100 100">
         <Defs>
-          <LinearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1">
-            {stops.map((stop, at) => (
-              <Stop key={at} offset={stop.offset} stopColor={stop.color} stopOpacity={stop.opacity} />
-            ))}
-          </LinearGradient>
-          <RadialGradient id={`${id}-side`} cx="50%" cy="50%" rx="50%" ry="50%">
-            <Stop offset="0" stopColor="#ffffff" stopOpacity={1} />
-            <Stop offset="0.5" stopColor="#ffffff" stopOpacity={0.5} />
-            <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
+          <RadialGradient id={id} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={color} stopOpacity={0.9} />
+            <Stop offset="0.45" stopColor={color} stopOpacity={0.4} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
           </RadialGradient>
-          <Mask id={`${id}-mask`}>
-            {/* wide enough that neighbors overlap and their colors mix */}
-            <Ellipse cx={50 + center * 100} cy={edgeAt * 100} rx={40} ry={100} fill={`url(#${id}-side)`} />
-          </Mask>
         </Defs>
-        <Rect x={0} y={0} width={200} height={100} fill={`url(#${id}-fill)`} mask={`url(#${id}-mask)`} />
+        <Circle cx={50} cy={50} r={50} fill={`url(#${id})`} />
       </Svg>
     </Animated.View>
   );
