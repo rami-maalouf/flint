@@ -11,7 +11,7 @@ const RELEASE_LINKS: Record<ReleaseLinkKey, string | null> = {
   feedback: null,
   appStoreReview: null,
   moreProducts: 'https://apps.apple.com/developer/rami-maalouf/id1783932552',
-  privacyPolicy: null,
+  privacyPolicy: 'https://flint.orbitlabs.studio/privacy',
   termsOfUse: null,
 };
 
