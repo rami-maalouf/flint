@@ -30,10 +30,13 @@ export const overscrollHalfDistance = 160;
 
 // eases a pull into 0..1: small pulls stay subtle, larger pulls keep adding
 // light, and a long "rope climb" approaches but never passes full strength
-export function overscrollIntensity(distance: number, halfDistance = overscrollHalfDistance): number {
+export function overscrollIntensity(distance: number, halfDistance?: number): number {
   'worklet';
   if (!(distance > 0)) return 0;
-  return distance / (distance + halfDistance);
+  // a literal, not overscrollHalfDistance: a worklet on the ui thread does not
+  // capture module constants used in default parameters
+  const half = halfDistance ?? 160;
+  return distance / (distance + half);
 }
 
 // extra offset for the item at `index` while the list is pulled past an

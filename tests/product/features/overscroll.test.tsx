@@ -4,6 +4,7 @@ import { act, render, screen } from '@testing-library/react-native';
 
 import {
   overscrollDistances,
+  overscrollHalfDistance,
   overscrollIntensity,
   overscrollSpread,
 } from '@/features/ui/overscroll-math';
@@ -36,7 +37,8 @@ describe('overscroll intensity', () => {
     expect(overscrollIntensity(0)).toBe(0);
     expect(overscrollIntensity(-20)).toBe(0);
     expect(overscrollIntensity(Number.NaN)).toBe(0);
-    expect(overscrollIntensity(160)).toBeCloseTo(0.5);
+    expect(overscrollIntensity(overscrollHalfDistance)).toBeCloseTo(0.5);
+    expect(overscrollIntensity(80, 80)).toBeCloseTo(0.5);
     const small = overscrollIntensity(20);
     const large = overscrollIntensity(600);
     const rope = overscrollIntensity(5000);
