@@ -6,7 +6,7 @@
 import type { ReactNode } from 'react';
 import { createContext, useContext, useMemo } from 'react';
 import type { ColorValue, StyleProp, ViewStyle } from 'react-native';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -74,8 +74,6 @@ export function useOverscroll({ reachesBottomEdge, bottomSafeArea }: UseOverscro
   return { overscroll, onScroll };
 }
 
-const glowHeight = 360;
-
 type OverscrollGlowProps = {
   edge: 'top' | 'bottom';
   // one soft light per color, spread across the width like a mesh gradient
@@ -93,6 +91,9 @@ type OverscrollGlowProps = {
 // child chain of the screen.
 export function OverscrollGlow({ edge, colors, contentPadding, contentGap, maxOpacity = 0.55 }: OverscrollGlowProps) {
   const overscroll = useOverscrollContext();
+  // as tall as the window, so even a long "rope climb" pull opens no gap
+  // the light does not fill; a small pull shows only the core near the content
+  const { height: glowHeight } = useWindowDimensions();
   const lights = colors.length > 0 ? colors.slice(0, 3) : [];
   const isTop = edge === 'top';
 
