@@ -70,8 +70,8 @@ export function auroraMotion(time: number, index: number): AuroraMotion {
   const slow = 1 + (index % 2);
   const fast = 2 + (index % 3);
   return {
-    sway: 0.14 * Math.sin(direction * slow * turn + phase) + 0.04 * Math.sin(fast * turn + 2 * phase),
-    bend: 14 * Math.sin(fast * turn + phase),
+    sway: 0.24 * Math.sin(direction * slow * turn + phase) + 0.06 * Math.sin(fast * turn + 2 * phase),
+    bend: 5 * Math.sin(fast * turn + phase),
     breathe: 1 + 0.35 * Math.sin(slow * turn + 1.3 * phase),
     flicker: 0.75 + 0.25 * Math.sin(direction * fast * turn + 0.7 * phase),
   };

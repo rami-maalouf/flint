@@ -98,18 +98,17 @@ type OverscrollGlowProps = {
 // how far the light runs on behind the content before it fades out, so the
 // pulled edge shows no hard line
 const glowBleed = 120;
-// curtains of uneven width, reach, lean and spacing, so the aurora looks
-// loose rather than lined up; some overlap and blend, some leave a gap.
-// x is the center as a fraction of the width, width is the half width in
-// hundredths of the screen width, reach scales how far out the light goes,
-// lean is a resting tilt in degrees, and tone picks the near flame color.
+// wide, soft curtains at uneven places and widths, so no clear lines or
+// rhythm show; they slide left and right past each other and blend where
+// they overlap. x is the center as a fraction of the width, width is the
+// half width in hundredths of the screen width, reach scales how far out the
+// light goes, and tone picks the near flame color.
 const curtains = [
-  { x: 0.06, width: 26, reach: 0.6, lean: -9, tone: 0 },
-  { x: 0.3, width: 38, reach: 0.95, lean: 5, tone: 1 },
-  { x: 0.44, width: 16, reach: 0.45, lean: -14, tone: 3 },
-  { x: 0.69, width: 32, reach: 0.8, lean: 11, tone: 2 },
-  { x: 0.83, width: 18, reach: 1, lean: -4, tone: 0 },
-  { x: 1.0, width: 28, reach: 0.55, lean: 16, tone: 1 },
+  { x: 0.04, width: 38, reach: 0.85, tone: 0 },
+  { x: 0.33, width: 46, reach: 1, tone: 1 },
+  { x: 0.52, width: 30, reach: 0.75, tone: 3 },
+  { x: 0.79, width: 44, reach: 0.9, tone: 2 },
+  { x: 0.97, width: 34, reach: 0.8, tone: 0 },
 ] as const;
 // one full aurora loop
 const auroraLoopMs = 12000;
@@ -195,7 +194,7 @@ function AuroraCurtain({ index, curtain, isTop, edgeAt, width, height, time }: A
   const near = brandFlameColors[curtain.tone % brandFlameColors.length];
   const far = brandFlameColors[(curtain.tone + 1) % brandFlameColors.length];
   const center = curtain.x;
-  const { lean, reach } = curtain;
+  const { reach } = curtain;
   // the curtains also drift apart a little as the pull grows
   const drift = (center - 0.5) * 2;
   const style = useAnimatedStyle(() => {
@@ -207,7 +206,7 @@ function AuroraCurtain({ index, curtain, isTop, edgeAt, width, height, time }: A
       opacity: motion.flicker,
       transform: [
         { translateX: motion.sway * width + drift * 28 * intensity },
-        { skewX: `${lean + motion.bend}deg` },
+        { skewX: `${motion.bend}deg` },
         { scaleX: motion.breathe },
       ],
     };

@@ -77,8 +77,8 @@ describe('aurora motion', () => {
     expect(left.sway).not.toBeCloseTo(right.sway);
     for (let step = 0; step <= 40; step += 1) {
       const motion = auroraMotion(step / 40, step % 5);
-      expect(Math.abs(motion.sway)).toBeLessThanOrEqual(0.18);
-      expect(Math.abs(motion.bend)).toBeLessThanOrEqual(14);
+      expect(Math.abs(motion.sway)).toBeLessThanOrEqual(0.3);
+      expect(Math.abs(motion.bend)).toBeLessThanOrEqual(5);
       expect(motion.breathe).toBeGreaterThanOrEqual(0.65);
       expect(motion.flicker).toBeGreaterThanOrEqual(0.3);
       expect(motion.flicker).toBeLessThanOrEqual(1);
@@ -122,8 +122,8 @@ describe('overscroll elements', () => {
     );
     expect(screen.getByTestId('overscroll-glow-top')).toBeTruthy();
     expect(screen.getByTestId('overscroll-glow-bottom')).toBeTruthy();
-    // six uneven curtains per edge form the aurora
-    expect(screen.getAllByTestId('svg-Ellipse')).toHaveLength(12);
+    // five uneven curtains per edge form the aurora
+    expect(screen.getAllByTestId('svg-Ellipse')).toHaveLength(10);
     expect(screen.getAllByTestId('overscroll-halo')).toHaveLength(2);
   });
 
