@@ -186,8 +186,10 @@ function ScatteredLight({ index, light, isTop, width, time }: ScatteredLightProp
     const intensity = !overscroll || overscroll.reduceMotion
       ? 0
       : overscrollIntensity(isTop ? overscroll.top.value : overscroll.bottom.value);
-    // the lights climb away from the content as the pull grows
-    const away = light.distance * (0.6 + 0.8 * intensity) + motion.dy * ry;
+    // the lights climb away from the content as the pull grows. a third of
+    // each cloud's height is kept clear, so the clouds stay in the opened
+    // gap and do not reach far in behind the cards.
+    const away = ry / 3 + light.distance * (0.6 + 0.8 * intensity) + motion.dy * ry;
     return {
       opacity: motion.flicker,
       transform: [
