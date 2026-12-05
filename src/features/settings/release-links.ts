@@ -13,7 +13,7 @@ const RELEASE_LINKS: Record<ReleaseLinkKey, string | null> = {
   feedback: null,
   appStoreReview: null,
   moreProducts: null,
-  privacyPolicy: null,
+  privacyPolicy: 'https://flint.orbitlabs.studio/privacy',
   termsOfUse: null,
 };
 

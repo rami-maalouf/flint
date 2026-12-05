@@ -2,6 +2,8 @@
 
 The app uses `https://habits.ramimaalouf.com`. DNS is an unproxied A record to Oracle `192.18.154.172`; the existing Traefik installation terminates TLS with its `default` Let's Encrypt resolver. Its other routes remain intact.
 
+This host serves only the Snapback backend and the MCP server. The public site (landing, waitlist, privacy, support) is `https://flint.orbitlabs.studio`, built from `rami-maalouf/flint-local` `website/` and deployed to Vercel. `/privacy` here is a permanent redirect to that site, because TestFlight build 3 links to it.
+
 ## Runtime and capacity
 
 Pin npm `snapback4@0.4.49` and matching source commit `2a58bf4b1c60efada322ec3fbc1530d6bd4d8e20` in `expo/snapback`. Main was already 0.4.50 during setup. npm 0.4.49 supplies no Linux ARM64 binary. This native build was verified on the VPS:
