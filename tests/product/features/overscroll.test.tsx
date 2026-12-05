@@ -3,7 +3,7 @@ import { useSharedValue } from 'react-native-reanimated';
 import { act, render, screen } from '@testing-library/react-native';
 
 import {
-  lightMotion,
+  auroraMotion,
   overscrollDistances,
   overscrollHalfDistance,
   overscrollIntensity,
@@ -57,30 +57,30 @@ describe('overscroll intensity', () => {
   });
 });
 
-describe('light motion', () => {
+describe('aurora motion', () => {
   it('loops without a seam', () => {
-    for (const index of [0, 1, 2, 3, 4, 5]) {
+    for (const index of [0, 1, 2, 3, 4]) {
       for (const time of [0, 0.3, 0.77]) {
-        const now = lightMotion(time, index);
-        const later = lightMotion(time + 1, index);
-        expect(later.dx).toBeCloseTo(now.dx);
-        expect(later.dy).toBeCloseTo(now.dy);
-        expect(later.scale).toBeCloseTo(now.scale);
+        const now = auroraMotion(time, index);
+        const later = auroraMotion(time + 1, index);
+        expect(later.sway).toBeCloseTo(now.sway);
+        expect(later.bend).toBeCloseTo(now.bend);
+        expect(later.breathe).toBeCloseTo(now.breathe);
         expect(later.flicker).toBeCloseTo(now.flicker);
       }
     }
   });
 
   it('moves neighbors differently, within bounds', () => {
-    const left = lightMotion(0.25, 0);
-    const right = lightMotion(0.25, 1);
-    expect(left.dx).not.toBeCloseTo(right.dx);
+    const left = auroraMotion(0.25, 0);
+    const right = auroraMotion(0.25, 1);
+    expect(left.sway).not.toBeCloseTo(right.sway);
     for (let step = 0; step <= 40; step += 1) {
-      const motion = lightMotion(step / 40, step % 6);
-      expect(Math.abs(motion.dx)).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(motion.dy)).toBeLessThanOrEqual(0.35);
-      expect(motion.scale).toBeGreaterThanOrEqual(0.8);
-      expect(motion.flicker).toBeGreaterThanOrEqual(0.5);
+      const motion = auroraMotion(step / 40, step % 5);
+      expect(Math.abs(motion.sway)).toBeLessThanOrEqual(0.18);
+      expect(Math.abs(motion.bend)).toBeLessThanOrEqual(14);
+      expect(motion.breathe).toBeGreaterThanOrEqual(0.65);
+      expect(motion.flicker).toBeGreaterThanOrEqual(0.3);
       expect(motion.flicker).toBeLessThanOrEqual(1);
     }
   });
@@ -122,8 +122,8 @@ describe('overscroll elements', () => {
     );
     expect(screen.getByTestId('overscroll-glow-top')).toBeTruthy();
     expect(screen.getByTestId('overscroll-glow-bottom')).toBeTruthy();
-    // six scattered lights per edge
-    expect(screen.getAllByTestId('svg-Circle')).toHaveLength(12);
+    // six uneven curtains per edge form the aurora
+    expect(screen.getAllByTestId('svg-Ellipse')).toHaveLength(12);
     expect(screen.getAllByTestId('overscroll-halo')).toHaveLength(2);
   });
 
