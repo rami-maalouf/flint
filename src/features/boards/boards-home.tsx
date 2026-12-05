@@ -20,7 +20,7 @@ import { BoardLayoutPicker } from './board-layout-picker';
 import { useBoardLayout } from './use-board-layout';
 import { confirmDailyUncheck } from './confirm-daily-uncheck';
 import {
-  InlineError, OverscrollGlow, OverscrollProvider, OverscrollSpread, PrimaryButton, ProductPressable, useOverscroll, useScheme,
+  InlineError, OverscrollGlow, overscrollGlowLayer, OverscrollProvider, OverscrollSpread, PrimaryButton, ProductPressable, useOverscroll, useScheme,
 } from '../ui';
 import { useProduct, useProductQuery } from '../product-store';
 import { useProductRouter } from '../sample/navigation';
@@ -310,6 +310,8 @@ export function BoardsHomeScreen() {
           scrollEventThrottle={16}
           ListHeaderComponent={<OverscrollGlow edge="top" contentPadding={spacing.lg} contentGap={spacing.lg} />}
           ListFooterComponent={<OverscrollGlow edge="bottom" contentPadding={spacing.lg} contentGap={spacing.lg} />}
+          ListHeaderComponentStyle={overscrollGlowLayer}
+          ListFooterComponentStyle={overscrollGlowLayer}
           keyExtractor={(card) => card.board.id}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg,

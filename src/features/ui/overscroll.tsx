@@ -80,6 +80,12 @@ export function useOverscroll({ reachesBottomEdge, bottomSafeArea }: UseOverscro
   return { overscroll, onScroll };
 }
 
+// keeps the light behind the content. a list wraps its header and footer in
+// its own view, so pass this as ListHeaderComponentStyle and
+// ListFooterComponentStyle too; otherwise the bottom light, which renders
+// after the items, covers the last cards.
+export const overscrollGlowLayer = { zIndex: -1 } as const;
+
 type OverscrollGlowProps = {
   edge: 'top' | 'bottom';
   // the scroll content padding and gap, so the light reaches the screen
@@ -142,7 +148,7 @@ export function OverscrollGlow({ edge, contentPadding, contentGap, maxOpacity = 
 
   if (!overscroll) return null;
   return (
-    <View pointerEvents="none" style={{ height: 0, [isTop ? 'marginBottom' : 'marginTop']: -contentGap }}>
+    <View pointerEvents="none" style={[overscrollGlowLayer, { height: 0, [isTop ? 'marginBottom' : 'marginTop']: -contentGap }]}>
       <Animated.View
         testID={`overscroll-glow-${edge}`}
         style={[{
