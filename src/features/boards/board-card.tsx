@@ -8,7 +8,7 @@ import { radius, radiusCurve, semanticColor, spacing } from '@/theme';
 
 import { deriveBoardColors } from './board-colors';
 import { BoardSymbol } from './board-symbol';
-import { ProductPressable, useScheme } from '../ui';
+import { OverscrollShine, ProductPressable, useScheme } from '../ui';
 import { SevenDayStrip } from './seven-day-strip';
 import { DailyStrip } from './daily-strip';
 import { BoardCardHistory } from './board-card-history';
@@ -89,6 +89,9 @@ export function BoardCard({ card, layout = 'compact', onOpen, onQuickCheckIn, qu
       </ProductPressable>
     </View>
   ) : (
+    // the check-in button glows while the list is pulled past an edge
+    <OverscrollShine color={colors.accent} borderRadius={expanded ? 16 : radius.capsule}
+      hollow={!expanded && !!card.daily && !checked} brighten={expanded || !card.daily || !!checked}>
     <ProductPressable onPress={onQuickCheckIn} disabled={quickPending || !onQuickCheckIn}
       role={card.daily ? 'checkbox' : 'button'} checked={checked}
       label={card.daily ? (checked ? 'Checked, double tap to uncheck' : 'Not checked, double tap to check') : `Check in to ${card.board.title}`}
@@ -105,6 +108,7 @@ export function BoardCard({ card, layout = 'compact', onOpen, onQuickCheckIn, qu
         {checked ? 'Checked' : 'Check In'}
       </AppText> : null}
     </ProductPressable>
+    </OverscrollShine>
   );
 
   return (

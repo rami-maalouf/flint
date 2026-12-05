@@ -2,6 +2,7 @@ import { Stack, useNavigation } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, useWindowDimensions, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/foundation/app-text';
@@ -18,7 +19,9 @@ import { BoardCard } from './board-card';
 import { BoardLayoutPicker } from './board-layout-picker';
 import { useBoardLayout } from './use-board-layout';
 import { confirmDailyUncheck } from './confirm-daily-uncheck';
-import { InlineError, PrimaryButton, ProductPressable, useScheme } from '../ui';
+import {
+  InlineError, OverscrollGlow, OverscrollProvider, OverscrollSpread, PrimaryButton, ProductPressable, useOverscroll, useScheme,
+} from '../ui';
 import { useProduct, useProductQuery } from '../product-store';
 import { useProductRouter } from '../sample/navigation';
 import { CoinBalancePill } from '../coins/coin-balance-pill';
@@ -212,6 +215,18 @@ export function BoardsHomeScreen() {
     } finally { reorderPending.current = false; if (mounted.current) setMoving(false); }
   }, [invalidate, isCurrent, nextCommandId, scope]);
 
+  const undoVisible = undo?.scene === scene;
+  // overscroll lights the list with the colors of the first boards
+  const { overscroll, onScroll } = useOverscroll({
+    reachesBottomEdge: !layoutPreference.error && !quickError && !undoVisible,
+    bottomSafeArea: insets.bottom,
+  });
+  const boardList = boards.status === 'ready' ? boards.value : null;
+  const glowColors = useMemo(
+    () => [...new Set((boardList ?? []).map((card) => card.board.accentHex))].slice(0, 3),
+    [boardList],
+  );
+
   // keep the scroll view in the first native descendant chain for ios edge effects.
   return (
     <View collapsable={false} style={{ flex: 1, backgroundColor: semanticColor('groupedBackground', scheme) }}>
@@ -288,19 +303,25 @@ export function BoardsHomeScreen() {
           />
         </View>
       ) : (
-        <FlatList
+        <OverscrollProvider value={overscroll}>
+        <Animated.FlatList
           key={columns}
           numColumns={columns}
           columnWrapperStyle={columns === 2 ? { gap: spacing.lg } : undefined}
           ref={resetScrollHeader}
           onLayout={() => setScrollHeaderReady(true)}
           data={boards.value}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          ListHeaderComponent={<OverscrollGlow edge="top" colors={glowColors} contentPadding={spacing.lg} contentGap={spacing.lg} />}
+          ListFooterComponent={<OverscrollGlow edge="bottom" colors={glowColors} contentPadding={spacing.lg} contentGap={spacing.lg} />}
           keyExtractor={(card) => card.board.id}
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg,
             paddingBottom: layoutMode ? insets.bottom + 112 : spacing.lg }}
           renderItem={({ item, index }) => (
-            <View style={{ flex: columns === 2 ? 0.5 : 1, minWidth: 0 }}>
+            <OverscrollSpread index={Math.floor(index / columns)} count={Math.ceil(boards.value.length / columns)}
+              style={{ flex: columns === 2 ? 0.5 : 1, minWidth: 0 }}>
               <BoardCard
                 card={item}
                 layout={layoutPreference.layout}
@@ -314,9 +335,10 @@ export function BoardsHomeScreen() {
                 onMoveUp={() => move(boards.value, index, -1)}
                 onMoveDown={() => move(boards.value, index, 1)}
               />
-            </View>
+            </OverscrollSpread>
           )}
         />
+        </OverscrollProvider>
       )}
       {layoutPreference.error ? <View style={{ padding: spacing.lg,
         paddingBottom: layoutMode ? insets.bottom + 96 : spacing.lg }}>
@@ -327,7 +349,7 @@ export function BoardsHomeScreen() {
           <InlineError message={quickError} testID="quick-error" />
         </View>
       ) : null}
-      {undo?.scene === scene ? (
+      {undoVisible ? (
         <View
           style={{
             padding: spacing.lg,

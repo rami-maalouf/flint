@@ -2,6 +2,7 @@ import { Stack, useNavigation } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/foundation/app-text';
@@ -23,7 +24,9 @@ import { radius, radiusCurve, semanticColor, semanticFallbacks, spacing } from '
 
 import { deriveBoardColors } from './board-colors';
 import { HeatmapView } from './heatmap-view';
-import { InlineError, PrimaryButton, ProductPressable, useScheme } from '../ui';
+import {
+  InlineError, OverscrollGlow, OverscrollProvider, OverscrollShine, PrimaryButton, ProductPressable, useOverscroll, useScheme,
+} from '../ui';
 import { useProduct, useProductQuery } from '../product-store';
 import { useProductRouter } from '../sample/navigation';
 import { HabitProgress } from '../analytics';
@@ -55,6 +58,11 @@ export function BoardDetailScreen({ boardId }: { boardId: BoardId }) {
   const resetScrollHeader = useCallback((view: ScrollView | null) => {
     if (view === null) setScrollHeaderReady(false);
   }, []);
+  // only an archived board has no action bar below the scroll view
+  const { overscroll, onScroll } = useOverscroll({
+    reachesBottomEdge: board.status === 'ready' && board.value.archivedAt !== null,
+    bottomSafeArea: insets.bottom,
+  });
 
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
@@ -156,6 +164,7 @@ export function BoardDetailScreen({ boardId }: { boardId: BoardId }) {
 
   // keep the scroll view in the first native descendant chain for ios edge effects.
   return (
+    <OverscrollProvider value={overscroll}>
     <View collapsable={false} style={{ flex: 1, backgroundColor: semanticColor('groupedBackground', scheme) }}>
       <Stack.Screen
         options={{
@@ -175,12 +184,15 @@ export function BoardDetailScreen({ boardId }: { boardId: BoardId }) {
               ),
         }}
       />
-      <ScrollView
+      <Animated.ScrollView
         ref={resetScrollHeader}
         onLayout={() => setScrollHeaderReady(true)}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}
       >
+        <OverscrollGlow edge="top" colors={[colors.accent]} contentPadding={spacing.lg} contentGap={spacing.lg} />
         {archived ? (
           <View
             style={{
@@ -218,6 +230,8 @@ export function BoardDetailScreen({ boardId }: { boardId: BoardId }) {
         ) : null}
 
         {heatmap.status === 'ready' && heatmap.value ? (
+          // the heatmap is the hero: its edge lights up in the board color
+          <OverscrollShine color={colors.accent} borderRadius={radius.lg} strength={0.5}>
           <View
             style={{
               backgroundColor: semanticColor('secondaryGroupedBackground', scheme),
@@ -228,6 +242,7 @@ export function BoardDetailScreen({ boardId }: { boardId: BoardId }) {
           >
             <HeatmapView kind={record.kind} weeks={heatmap.value.weeks} colors={colors} testID="board-heatmap" />
           </View>
+          </OverscrollShine>
         ) : null}
 
         {!record.metricsEnabled && !archived ? (
@@ -260,7 +275,8 @@ export function BoardDetailScreen({ boardId }: { boardId: BoardId }) {
         ) : null}
 
         {actionError ? <InlineError message={actionError} testID="board-action-error" /> : null}
-      </ScrollView>
+        <OverscrollGlow edge="bottom" colors={[colors.accent]} contentPadding={spacing.lg} contentGap={spacing.lg} />
+      </Animated.ScrollView>
 
       {!archived ? (
         <View
@@ -317,6 +333,7 @@ export function BoardDetailScreen({ boardId }: { boardId: BoardId }) {
             hint="Opens the add check-in sheet"
             testID="detail-add-check-in"
           >
+            <OverscrollShine color={colors.accent} borderRadius={radius.capsule} brighten>
             <View
               style={{
                 width: 52,
@@ -330,9 +347,11 @@ export function BoardDetailScreen({ boardId }: { boardId: BoardId }) {
             >
               <Icon name="add" size={27} color={colors.onAccent} />
             </View>
+            </OverscrollShine>
           </ProductPressable>
         </View>
       ) : null}
     </View>
+    </OverscrollProvider>
   );
 }

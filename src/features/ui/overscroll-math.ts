@@ -1,0 +1,45 @@
+// pure overscroll math shared by the scroll handler and the reacting
+// elements. every function is a worklet so it runs on the ui thread.
+
+export type OverscrollMetrics = {
+  // contentOffset.y from the scroll event
+  offset: number;
+  contentHeight: number;
+  viewportHeight: number;
+  // the adjusted content insets ios applies under contentInsetAdjustmentBehavior
+  // "automatic"; the scroll event only reports the unadjusted inset
+  insetTop: number;
+  insetBottom: number;
+};
+
+export type OverscrollDistances = { top: number; bottom: number };
+
+// points the content is pulled past each edge; zero while inside the range
+export function overscrollDistances(metrics: OverscrollMetrics): OverscrollDistances {
+  'worklet';
+  const minOffset = -metrics.insetTop;
+  const maxOffset = Math.max(minOffset, metrics.contentHeight + metrics.insetBottom - metrics.viewportHeight);
+  return {
+    top: Math.max(0, minOffset - metrics.offset),
+    bottom: Math.max(0, metrics.offset - maxOffset),
+  };
+}
+
+// the pull distance at which an effect reaches half of its strength
+export const overscrollHalfDistance = 160;
+
+// eases a pull into 0..1: small pulls stay subtle, larger pulls keep adding
+// light, and a long "rope climb" approaches but never passes full strength
+export function overscrollIntensity(distance: number, halfDistance = overscrollHalfDistance): number {
+  'worklet';
+  if (!(distance > 0)) return 0;
+  return distance / (distance + halfDistance);
+}
+
+// extra offset for the item at `index` while the list is pulled past an
+// edge, so the items spread apart a little like a stretched rope. `fromEdge`
+// counts items away from the pulled edge; items further away move more.
+export function overscrollSpread(intensity: number, fromEdge: number, step = 10, maxSteps = 6): number {
+  'worklet';
+  return intensity * step * Math.min(Math.max(fromEdge, 0), maxSteps);
+}
