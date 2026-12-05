@@ -34,6 +34,9 @@ module.exports = {
     '^@expo/ui$': '<rootDir>/src/testing/expo-ui.mock.tsx',
     '^@expo/ui/swift-ui$': '<rootDir>/src/testing/expo-ui-swift.mock.tsx',
     '^@expo/ui/swift-ui/modifiers$': '<rootDir>/src/testing/expo-ui-swift.mock.tsx',
+    // reviewed library mock: reanimated runs its js implementation under jest,
+    // but react-native-worklets needs its native runtime; the package ships this double
+    '^react-native-worklets$': '<rootDir>/node_modules/react-native-worklets/src/mock.ts',
     '^expo-notifications$': '<rootDir>/src/testing/expo-notifications.mock.ts',
     '^@/platform/data-transfer$': '<rootDir>/src/testing/data-transfer.mock.ts',
     '^@/platform/notifications$': '<rootDir>/src/testing/notifications-platform.mock.ts',
