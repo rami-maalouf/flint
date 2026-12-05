@@ -13,7 +13,7 @@ import Animated, {
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 
 import { useReducedMotion } from '@/foundation/accessibility/use-reduced-motion';
@@ -85,17 +85,23 @@ type OverscrollGlowProps = {
   maxOpacity?: number;
 };
 
-// a light that sits just outside the content edge, inside the scroll view,
-// so it shows only in the gap a pull opens. it must stay inside the scroll
-// content: ios scroll edge effects find the scroll view through the first
-// child chain of the screen.
-export function OverscrollGlow({ edge, colors, contentPadding, contentGap, maxOpacity = 0.55 }: OverscrollGlowProps) {
+// how far the light runs on behind the content before it fades out, so the
+// pulled edge shows no hard line
+const glowBleed = 120;
+
+// a light that sits at the content edge, inside the scroll view, so it shows
+// in the gap a pull opens. it must stay inside the scroll content: ios scroll
+// edge effects find the scroll view through the first child chain of the screen.
+export function OverscrollGlow({ edge, colors, contentPadding, contentGap, maxOpacity = 0.8 }: OverscrollGlowProps) {
   const overscroll = useOverscrollContext();
   // as tall as the window, so even a long "rope climb" pull opens no gap
   // the light does not fill; a small pull shows only the core near the content
-  const { height: glowHeight } = useWindowDimensions();
+  const { height: windowHeight } = useWindowDimensions();
+  const glowHeight = windowHeight + glowBleed;
   const lights = colors.length > 0 ? colors.slice(0, 3) : [];
   const isTop = edge === 'top';
+  // the content edge inside the light, as a fraction of its height
+  const edgeAt = isTop ? windowHeight / glowHeight : glowBleed / glowHeight;
 
   const containerStyle = useAnimatedStyle(() => {
     if (!overscroll) return { opacity: 0 };
@@ -111,19 +117,23 @@ export function OverscrollGlow({ edge, colors, contentPadding, contentGap, maxOp
         testID={`overscroll-glow-${edge}`}
         style={[{
           position: 'absolute', left: -contentPadding, right: -contentPadding, height: glowHeight,
-          transformOrigin: isTop ? 'bottom' : 'top',
-          ...(isTop ? { bottom: contentPadding } : { top: contentPadding }),
+          // the light grows away from the content edge
+          transformOrigin: ['50%', edgeAt * glowHeight, 0],
+          ...(isTop ? { bottom: contentPadding - glowBleed } : { top: contentPadding - glowBleed }),
         }, containerStyle]}
       >
         {lights.map((color, index) => (
-          <GlowLight key={`${index}-${color}`} color={color} index={index} count={lights.length} isTop={isTop} />
+          <GlowLight key={`${index}-${color}`} color={color} index={index} count={lights.length}
+            isTop={isTop} edgeAt={edgeAt} />
         ))}
       </Animated.View>
     </View>
   );
 }
 
-function GlowLight({ color, index, count, isTop }: { color: string; index: number; count: number; isTop: boolean }) {
+type GlowLightProps = { color: string; index: number; count: number; isTop: boolean; edgeAt: number };
+
+function GlowLight({ color, index, count, isTop, edgeAt }: GlowLightProps) {
   const overscroll = useOverscrollContext();
   // lights sit evenly across the width and drift apart as the pull grows
   const center = count === 1 ? 0.5 : 0.15 + (0.7 * index) / (count - 1);
@@ -143,8 +153,18 @@ function GlowLight({ color, index, count, isTop }: { color: string; index: numbe
             <Stop offset="0.55" stopColor={color} stopOpacity={0.35} />
             <Stop offset="1" stopColor={color} stopOpacity={0} />
           </RadialGradient>
+          {/* full light up to the content edge, then a fade behind the content */}
+          <LinearGradient id={`${id}-fade`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={0} stopColor="#ffffff" stopOpacity={isTop ? 1 : 0} />
+            <Stop offset={edgeAt} stopColor="#ffffff" stopOpacity={1} />
+            <Stop offset={1} stopColor="#ffffff" stopOpacity={isTop ? 0 : 1} />
+          </LinearGradient>
+          <Mask id={`${id}-mask`}>
+            <Rect x={0} y={0} width={100} height={100} fill={`url(#${id}-fade)`} />
+          </Mask>
         </Defs>
-        <Ellipse cx={center * 100} cy={isTop ? 100 : 0} rx={count === 1 ? 70 : 42} ry={90} fill={`url(#${id})`} />
+        <Ellipse cx={center * 100} cy={edgeAt * 100} rx={count === 1 ? 70 : 42} ry={85}
+          fill={`url(#${id})`} mask={`url(#${id}-mask)`} />
       </Svg>
     </Animated.View>
   );
