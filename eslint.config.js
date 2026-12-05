@@ -17,7 +17,7 @@ const persistenceImportPattern = {
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*", "services/**"],
+    ignores: ["dist/*", "services/**", "brand/**"],
   },
   {
     files: ['modules/ripples-apple/plugin/**/*.js', 'modules/ripples-apple/tests/plugin/**/*.cjs'],
