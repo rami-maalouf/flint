@@ -435,3 +435,67 @@ test('only development builds use the side-by-side dev bundle identifiers', asyn
     else process.env.APP_VARIANT = previousVariant;
   }
 });
+
+const templateWindowStart = `#if os(iOS) || os(tvOS)
+    window = UIWindow(frame: UIScreen.main.bounds)
+    factory.startReactNative(
+      withModuleName: "main",
+      in: window,
+      launchOptions: launchOptions)
+#endif
+`;
+const templateAppDelegate = appDelegateFixture.replace('    initializeReactNative()\n', `    reactNativeFactory = factory\n\n${templateWindowStart}`);
+
+test('the scene delegate starts react native instead of the app delegate window', async () => {
+  const first = (await applyAppDelegateMod(templateAppDelegate)).modResults.contents;
+  assert.equal((await applyAppDelegateMod(first)).modResults.contents, first);
+  assert.doesNotMatch(first, /UIWindow\(frame:|startReactNative\(/);
+  assert.ok(first.includes('reactNativeFactory = factory'));
+  assert.ok(first.includes('RipplesApplicationShortcuts.updateAppShortcutParameters()'));
+  assert.ok(first.includes('return openExistingLink(url)'));
+});
+
+test('scene adoption fails closed when the app delegate window start changes', async () => {
+  const changed = templateAppDelegate.replace('in: window,', 'in: self.window,');
+  await assert.rejects(applyAppDelegateMod(changed), /scene delegate/);
+  const doubled = templateAppDelegate.replace(templateWindowStart, templateWindowStart + templateWindowStart);
+  await assert.rejects(applyAppDelegateMod(doubled), /more than one/);
+});
+
+test('the info plist names the scene delegate for one application scene', () => {
+  const bundle = 'studio.orbitlabs.habitsystem.fullstack';
+  const infoPlist = configureInfoPlist({}, bundle);
+  assert.deepEqual(configureInfoPlist(infoPlist, bundle), infoPlist);
+  assert.deepEqual(infoPlist.UIApplicationSceneManifest, {
+    UIApplicationSupportsMultipleScenes: false,
+    UISceneConfigurations: {
+      UIWindowSceneSessionRoleApplication: [{
+        UISceneConfigurationName: 'Default Configuration',
+        UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).RipplesSceneDelegate',
+      }],
+    },
+  });
+});
+
+test('native generation adds the scene delegate source that forwards scene events', async () => {
+  const projectRoot = path.resolve(__dirname, '../../../..');
+  const platformProjectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'ripples-native-scene-'));
+  try {
+    const config = withRipplesApple({ ios: { bundleIdentifier: 'studio.orbitlabs.habitsystem.fullstack' } });
+    await config.mods.ios.dangerous({
+      ...config,
+      modRequest: { platform: 'ios', modName: 'dangerous', projectRoot, platformProjectRoot, projectName: 'fixture' },
+      modResults: {},
+    });
+    const source = await fs.readFile(path.join(platformProjectRoot, 'fixture/RipplesSceneDelegate.swift'), 'utf8');
+    assert.match(source, /class RipplesSceneDelegate: UIResponder, UIWindowSceneDelegate/);
+    assert.match(source, /factory\.startReactNative\(\n\s*withModuleName: "main",\n\s*in: window,/);
+    for (const forwarded of ['application(UIApplication.shared, open:', 'application(UIApplication.shared, continue:',
+      'performActionFor: shortcutItem', 'applicationDidBecomeActive', 'applicationWillResignActive',
+      'applicationWillEnterForeground', 'applicationDidEnterBackground']) {
+      assert.ok(source.includes(forwarded), forwarded);
+    }
+  } finally {
+    await fs.rm(platformProjectRoot, { recursive: true, force: true });
+  }
+});

@@ -5,6 +5,28 @@ const { generateImageAsync } = require('@expo/image-utils');
 
 const alternateIcons = ['midnight', 'paper'];
 const intentSourceName = 'RipplesApplicationIntents.swift';
+const sceneSourceName = 'RipplesSceneDelegate.swift';
+const sceneDelegateClass = '$(PRODUCT_MODULE_NAME).RipplesSceneDelegate';
+
+// the expo template window start, which moves to the scene delegate
+const windowStart = /^[ \t]*#if os\(iOS\) \|\| os\(tvOS\)\n[ \t]*window = UIWindow\(frame: UIScreen\.main\.bounds\)\n[ \t]*factory\.startReactNative\(\n[ \t]*withModuleName: "main",\n[ \t]*in: window,\n[ \t]*launchOptions: launchOptions\)\n[ \t]*#endif\n/gm;
+
+// uikit stops an app built with the ios 27 sdk at launch unless it adopts the
+// scene life cycle, so the scene delegate starts react native in its window.
+function adoptSceneLifecycle(appDelegate) {
+  if (appDelegate.language !== 'swift') {
+    throw new Error('ripples-apple scene adoption requires a swift app delegate');
+  }
+  const matches = [...appDelegate.contents.matchAll(windowStart)];
+  if (matches.length > 1) {
+    throw new Error('ripples-apple found more than one app delegate window start');
+  }
+  const contents = appDelegate.contents.replace(windowStart, '');
+  if (/UIWindow\(frame:|startReactNative\(/.test(contents)) {
+    throw new Error('ripples-apple could not move the app delegate window start to the scene delegate');
+  }
+  return { ...appDelegate, contents };
+}
 
 function registerAppShortcuts(appDelegate) {
   if (appDelegate.language !== 'swift') {
@@ -49,6 +71,15 @@ function configureEntitlements(entitlements, bundleIdentifier, cloudKitEnvironme
 function configureInfoPlist(infoPlist, bundleIdentifier) {
   return {
     ...infoPlist,
+    UIApplicationSceneManifest: {
+      UIApplicationSupportsMultipleScenes: false,
+      UISceneConfigurations: {
+        UIWindowSceneSessionRoleApplication: [{
+          UISceneConfigurationName: 'Default Configuration',
+          UISceneDelegateClassName: sceneDelegateClass,
+        }],
+      },
+    },
     RipplesAppGroupIdentifier: `group.${bundleIdentifier}`,
     RipplesCloudKitContainerIdentifier: `iCloud.${bundleIdentifier}`,
   };
@@ -88,7 +119,7 @@ function withRipplesApple(config) {
   });
 
   config = withAppDelegate(config, (mod) => {
-    mod.modResults = registerAppShortcuts(mod.modResults);
+    mod.modResults = adoptSceneLifecycle(registerAppShortcuts(mod.modResults));
     return mod;
   });
 
@@ -105,7 +136,9 @@ function withRipplesApple(config) {
     const projectName = mod.modRequest.projectName ?? IOSConfig.XcodeUtils.getProjectName(projectRoot);
     const applicationDirectory = path.join(mod.modRequest.platformProjectRoot, projectName);
     await writeAlternateIcons(projectRoot, path.join(applicationDirectory, 'Images.xcassets'));
-    await fs.copyFile(path.join(__dirname, intentSourceName), path.join(applicationDirectory, intentSourceName));
+    for (const source of [intentSourceName, sceneSourceName]) {
+      await fs.copyFile(path.join(__dirname, source), path.join(applicationDirectory, source));
+    }
     return mod;
   }]);
   config = withXcodeProject(config, (mod) => {
@@ -116,10 +149,12 @@ function withRipplesApple(config) {
       // actool generates CFBundleAlternateIcons for iphone and ipad from these sets.
       configuration.buildSettings.ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = '"' + alternateIcons.join(' ') + '"';
     }
-    IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
-      filepath: `${projectName}/${intentSourceName}`, groupName: projectName,
-      project, targetUuid: uuid,
-    });
+    for (const source of [intentSourceName, sceneSourceName]) {
+      IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
+        filepath: `${projectName}/${source}`, groupName: projectName,
+        project, targetUuid: uuid,
+      });
+    }
     return mod;
   });
   config = withFinalizedMod(config, ['ios', async (mod) => {
@@ -148,6 +183,7 @@ function withRipplesApple(config) {
 }
 
 module.exports = withRipplesApple;
+module.exports.adoptSceneLifecycle = adoptSceneLifecycle;
 module.exports.configureEntitlements = configureEntitlements;
 module.exports.configureInfoPlist = configureInfoPlist;
 module.exports.resolveSharedIdentifier = resolveSharedIdentifier;
