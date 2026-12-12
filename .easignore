@@ -17,8 +17,8 @@ yarn-debug.*
 yarn-error.*
 .DS_Store
 *.pem
-.env*.local
-.env.eas-simulator
+.env
+.env.*
 *.tsbuildinfo
 /ios
 /android
@@ -29,6 +29,8 @@ dist-validation/
 /exports/
 ripples-export-*.json
 ripples-export-*.csv
+flint-export-*.json
+flint-local-export-*.json
 coverage/
 /modules/ripples-apple/.build/
 /modules/ripples-apple/.swiftpm/
@@ -42,4 +44,13 @@ coverage/
 /e2e/
 /design/
 /*.md
-/.env
+
+# device sessions, local backend state and logs stay on the build host.
+.cloudsim/
+.e2e/
+.snapback4/
+/snapback/deployment/
+/snapback/staging/
+/snapback/generated/
+logs/
+*.log
