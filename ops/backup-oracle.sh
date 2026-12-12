@@ -11,7 +11,8 @@ archive="$backup_dir/habit-system-$stamp.tar.gz"
 units=habit-system-fullstack
 if [ -d /var/lib/flint-mcp ]; then units="flint-mcp $units"; fi
 systemctl stop $units
-trap 'systemctl start $units' EXIT HUP INT TERM
+# PIPE too: a reader that stops early must never leave the services stopped.
+trap 'systemctl start $units' EXIT HUP INT TERM PIPE
 # snapback6 and its commit archive are the live backend; deployment is the retired snapback 4 store.
 parts=
 for part in snapback6 snapback6-archive deployment; do
