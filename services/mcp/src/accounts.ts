@@ -1,8 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Session } from 'snapback4/auth';
-import { createClient } from 'snapback4/client';
 
 import { setICloudSyncEnabled } from '../../../src/core/domain/commands.ts';
 import type { CommandId } from '../../../src/core/domain/ids.ts';
@@ -12,7 +10,9 @@ import { getSyncSummary } from '../../../src/core/domain/queries.ts';
 import { initializeProductDatabase } from '../../../src/core/persistence/bootstrap.ts';
 import { runSync } from '../../../src/core/sync/engine.ts';
 import { bindBackendAccount } from '../../../src/platform/backend/account-binding.ts';
+import { createBackendClient } from '../../../src/platform/backend/client.ts';
 import { createSnapbackTransport } from '../../../src/platform/backend/transport.ts';
+import type { Session } from '../../../src/platform/backend/types.ts';
 import type { Credentials } from './snapback.ts';
 import { NodeSqlDatabase } from './sqlite.ts';
 
@@ -43,7 +43,7 @@ type Replica = { db: NodeSqlDatabase; lane: Promise<unknown>; lastSyncAt: number
 const READ_FRESHNESS_MS = 15_000;
 
 // one product replica per account. all work for an account runs in one lane, so
-// sync, commands, session refresh and reads never interleave.
+// sync, commands and reads never interleave.
 export class Accounts {
   private readonly replicas = new Map<string, Replica>();
 
@@ -68,7 +68,7 @@ export class Accounts {
     });
   }
 
-  // serializes non-replica work, such as a session refresh, with the account's commands.
+  // serializes other work, such as a retried upload, with the account's commands.
   inLane<T>(accountId: string, work: (replica: Replica) => Promise<T>): Promise<T> {
     const replica = this.replica(accountId);
     const result = replica.lane.then(() => work(replica));
@@ -117,7 +117,7 @@ export class Accounts {
   }
 
   private async sync(accountId: string, replica: Replica): Promise<SyncState> {
-    const session = await this.options.credentials.current(accountId);
+    const session = this.options.credentials.current(accountId);
     if (!session) throw new ToolError('RECONNECT_REQUIRED', 'This Flint connection has expired. Reconnect it to continue.');
     const outcome = await this.runSync(replica.db, session);
     const summary = await getSyncSummary({ db: replica.db, clock: clockAt('UTC') });
@@ -141,7 +141,7 @@ export class Accounts {
 
   private async runSync(db: NodeSqlDatabase, session: Session): Promise<SyncState['status'] | 'signed_out'> {
     const { backendUrl, fetch: fetcher } = this.options;
-    const client = createClient({ url: backendUrl, token: session.token, ...(fetcher ? { fetch: fetcher } : {}) });
+    const client = createBackendClient(backendUrl, session, fetcher);
     try {
       const transport = createSnapbackTransport({
         connection: async () => ({ client, session, isCurrent: () => true }),

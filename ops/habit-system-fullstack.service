@@ -1,5 +1,5 @@
 [Unit]
-Description=Habit System Snapback 4 backend
+Description=Flint Snapback 6 backend
 After=network.target
 
 [Service]
@@ -7,7 +7,18 @@ Type=simple
 User=habitsystem
 Group=habitsystem
 WorkingDirectory=/var/lib/habit-system-fullstack
-ExecStart=/opt/habit-system-fullstack/snapback4 serve /var/lib/habit-system-fullstack/deployment --bind 127.0.0.1 --port 4410
+# SNAPBACK6_SERVICE_TOKEN lives here (root-owned, mode 0600); serve refuses to start without it.
+EnvironmentFile=/etc/habit-system-fullstack/snapback6.env
+# traefik reaches this port through the loopback socket bridge, so the bridge is the trusted proxy
+# and the forwarded client address keys the sign-in rate limit.
+ExecStart=/opt/habit-system-fullstack/snapback6 serve \
+  --dir /var/lib/habit-system-fullstack/snapback6 \
+  --schema /opt/habit-system-fullstack/release.json \
+  --bind 127.0.0.1:4410 \
+  --durability sync \
+  --archive-dir /var/lib/habit-system-fullstack/snapback6-archive \
+  --trusted-proxy 127.0.0.1 \
+  --auth-rate-limit 10
 Restart=on-failure
 SuccessExitStatus=143
 RestartSec=5

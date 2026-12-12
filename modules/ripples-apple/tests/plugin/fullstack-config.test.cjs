@@ -1,6 +1,12 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const app = require('../../../../app.json').expo;
+const store = require('../../../../store.config.json').apple;
+
+test('the apple listing and update runtime follow the flint app version', () => {
+  assert.equal(store.version, app.version);
+  assert.equal(app.runtimeVersion.policy, 'appVersion');
+});
 
 test('full stack builds cannot access the original app identity', () => {
   assert.equal(app.slug, 'habit-system-fullstack');

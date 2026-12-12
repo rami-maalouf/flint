@@ -1,4 +1,4 @@
-# Snapback 4 on Oracle
+# Snapback 6 on Oracle
 
 The app uses `https://habits.ramimaalouf.com`. DNS is an unproxied A record to Oracle `192.18.154.172`; the existing Traefik installation terminates TLS with its `default` Let's Encrypt resolver. Its other routes remain intact.
 
@@ -6,48 +6,61 @@ This host serves only the Snapback backend and the MCP server. The public site (
 
 ## Runtime and capacity
 
-Pin npm `snapback4@0.4.49` and matching source commit `2a58bf4b1c60efada322ec3fbc1530d6bd4d8e20` in `expo/snapback`. Main was already 0.4.50 during setup. npm 0.4.49 supplies no Linux ARM64 binary. This native build was verified on the VPS:
+The backend is Snapback 6 (`@expo/snapback6`, pinned in `package.json`). Its Linux ARM64 server comes prebuilt in npm `@expo/snapback6-linux-arm64-gnu` at the same version, so the VPS no longer compiles anything. `install-snapback6.sh` downloads that tarball, checks it against the npm `sha512` integrity, and installs it as `/opt/habit-system-fullstack/snapback6-<version>` behind the `snapback6` symlink. Read the integrity on a trusted machine with `npm view @expo/snapback6-linux-arm64-gnu@<version> dist.integrity`.
 
 ```sh
-docker run --rm --name habit-system-snapback-build --cpus=2 --memory=8g \
-  -e CARGO_BUILD_JOBS=2 -e CARGO_INCREMENTAL=0 \
-  -v /home/ubuntu/habit-system-fullstack-build:/work -w /work \
-  rust:1.97-bookworm cargo build --release --locked -p snapback4
+scp ops/install-snapback6.sh oracle:/tmp/
+ssh oracle sudo sh /tmp/install-snapback6.sh 0.2.12 sha512-Wu5f/JC5PaGGBTGXryT91sImcIpG+C/1vWSNdm5sGfGUM3rO2qmozqMVaKOQlTRVe3L1EfzZQin1CTcxNMgNlQ==
 ```
 
-Recorded image digest: `sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97`. Build time was about 13 minutes. The VPS has four ARM cores and 24 GB RAM. The backend initially used about 18 MB; its service is limited to 512 MB and one CPU. No Postgres or external object store is required for this SQLite deployment. These observations are not a load benchmark.
+The VPS has four ARM cores and 24 GB RAM. The service is limited to 512 MB and one CPU. No Postgres or external object store is used: record bodies larger than 32 KiB are Snapback assets in local blob storage under the data directory.
 
-- Binary and schema: `/opt/habit-system-fullstack/{snapback4,schema.q}`.
-- Durable deployment: `/var/lib/habit-system-fullstack/deployment`, owned by unprivileged `habitsystem`, mode 0700.
-- Backend: `habit-system-fullstack.service`, loopback `127.0.0.1:4410`.
+- Binary and release: `/opt/habit-system-fullstack/{snapback6,release.json}`. `release.json` is `bun run backend:compile` output (`snapback/generated/release.json`).
+- Service token: `/etc/habit-system-fullstack/snapback6.env`, root-owned, mode 0600, one line `SNAPBACK6_SERVICE_TOKEN=<random>`. `serve` refuses to start without it. It authorizes `snapback6 deploy`; never commit or print it.
+- Durable data: `/var/lib/habit-system-fullstack/snapback6` (SQLite and blobs) and `/var/lib/habit-system-fullstack/snapback6-archive` (the commit archive that `--durability sync` writes before it acknowledges). Both are owned by unprivileged `habitsystem`, mode 0700.
+- Retired: `/var/lib/habit-system-fullstack/deployment` is the Snapback 4 store from before the move. It is kept read-only as a fallback and is still included in backups. The `snapback4` binary and `schema.q` stay in `/opt/habit-system-fullstack` for the same reason.
+- Backend: `habit-system-fullstack.service`, loopback `127.0.0.1:4410`. Its unit is `ops/habit-system-fullstack.service`.
 - Traefik bridge: `habit-system-fullstack-proxy.socket` on `172.26.0.1:4411`, forwarding to loopback. Check the `traefik` Docker network's gateway before copying these units elsewhere.
-- Routing: merge `traefik-habits.yml` into `/matrix/traefik/config/provider.yml`, preserving existing entries. The VPS holds `provider.yml.fullstack-before-20261030` for comparison.
+- Routing: merge `traefik-habits.yml` into `/matrix/traefik/config/provider.yml`, preserving existing entries.
 
-The proxy strips `x-snapback-persona`, preserves Authorization and Origin, flushes immediately, and uses the existing entrypoint's unlimited write timeout for long polls. Backend and bridge ports do not bind public interfaces.
+First installation, after the binary:
+
+```sh
+sudo install -d -o habitsystem -g habitsystem -m 700 \
+  /var/lib/habit-system-fullstack/snapback6 /var/lib/habit-system-fullstack/snapback6-archive
+sudo install -d -o root -g root -m 700 /etc/habit-system-fullstack
+sudo sh -c 'umask 077; printf "SNAPBACK6_SERVICE_TOKEN=%s\n" "$(openssl rand -hex 32)" > /etc/habit-system-fullstack/snapback6.env'
+sudo install -o root -g root -m 644 ops/habit-system-fullstack.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl restart habit-system-fullstack
+```
+
+The bridge connects from `127.0.0.1`, so the unit names it with `--trusted-proxy 127.0.0.1`. Snapback 6 then reads the client address from Traefik's `X-Forwarded-For`, right to left, and keys its sign-in rate limit (`--auth-rate-limit 10` per minute) by that address instead of the bridge. The proxy still strips `x-snapback-persona`, which Snapback 6 ignores in serve mode anyway. Backend and bridge ports do not bind public interfaces.
 
 ```sh
 ssh oracle sudo systemctl status habit-system-fullstack --no-pager
 ssh oracle sudo journalctl -u habit-system-fullstack -n 50 --no-pager
-curl -i https://habits.ramimaalouf.com
+curl -i https://habits.ramimaalouf.com/healthz
 ```
 
-An unauthenticated request returns HTTP 401. For private diagnostics, forward `4410:127.0.0.1:4410` over SSH and use a separate development database with that server URL.
+`/healthz` returns HTTP 200. Data requests without a session return 401. For private diagnostics, forward `4410:127.0.0.1:4410` over SSH and use a separate test account.
 
 ## Releases
 
-Run `bun install --frozen-lockfile`, `bun run backend:check`, `bun run test:backend` and app gates before deployment. `postinstall` generates the ignored typed API. Back up the live deployment, stop only this service, copy the reviewed schema, and deploy as its owner:
+Run `bun install --frozen-lockfile`, `bun run backend:check`, `bun run test:backend` and the app gates first. `postinstall` generates the ignored typed API (`snapback/generated/api.ts`). Then compile and copy the release:
 
 ```sh
-sudo -u habitsystem /opt/habit-system-fullstack/snapback4 deploy \
-  /var/lib/habit-system-fullstack/deployment --schema /opt/habit-system-fullstack/schema.q
-sudo systemctl start habit-system-fullstack
+bun run backend:compile
+scp snapback/generated/release.json oracle:/tmp/release.json
+ssh oracle sudo install -o root -g root -m 644 /tmp/release.json /opt/habit-system-fullstack/release.json
 ```
 
-Check the pinned CLI's help before future releases. Initial deployment is release 1, generation 1. Never edit SQLite, release metadata or generated client code manually. The app's pinned Bun patch corrects Expo native host detection in the SDK; keep `tests/backend/native-host.test.mjs` green when upgrading.
+A restart activates the file. To activate a new release on the running server without a restart, forward the port and run `snapback6 deploy --url http://127.0.0.1:4410 --schema snapback/schema.ts --token <service token>`; still install the same `release.json`, so a later restart does not roll back. Schema changes must stay compatible with installed app builds, because the app reads the generated manifest it was built with. Never edit SQLite, the archive or generated client code manually.
+
+To upgrade Snapback 6, bump `@expo/snapback6` in `package.json`, rerun every backend gate, then run `install-snapback6.sh` with the new version and its integrity and restart the service. The old binary stays beside it, so `ln -sfn snapback6-<old> /opt/habit-system-fullstack/snapback6` and a restart roll back.
 
 ## Backups and restoration
 
-`backup-oracle.sh`, installed as `/opt/habit-system-fullstack/backup.sh`, stops the Habit System backend and the MCP server, archives the entire backend deployment including SQLite sidecars/assets/releases and, separately, only the MCP account replicas under `/var/lib/flint-mcp/accounts`, and restarts both through a trap. Archives are private mode 0600 in `/var/backups/habit-system-fullstack`.
+`backup-oracle.sh`, installed as `/opt/habit-system-fullstack/backup.sh`, stops the Habit System backend and the MCP server, archives the Snapback 6 data and archive directories plus the retired Snapback 4 deployment and, separately, only the MCP account replicas under `/var/lib/flint-mcp/accounts`, and restarts both through a trap. Archives are private mode 0600 in `/var/backups/habit-system-fullstack`.
 
 The timer runs daily at 04:00 UTC plus up to five minutes of jitter, including missed runs after reboot. Initial next run: 2026-10-31 04:04:24 UTC. Sync briefly pauses during backup; local commands continue offline. Retention and ongoing off-host replication are not automated. Monitor disk usage and transfer archives to independent storage; the rehearsal includes one such off-host copy in ignored private artifacts.
 
@@ -55,18 +68,20 @@ The timer runs daily at 04:00 UTC plus up to five minutes of jitter, including m
 ssh oracle sudo /opt/habit-system-fullstack/backup.sh /var/backups/habit-system-fullstack
 ```
 
-Restore into a new empty directory using the same binary, preserve permissions/ownership, and serve it on a separate loopback port. Verify authentication and record contents before replacing a live deployment. The final rehearsal used `/var/lib/habit-system-fullstack/restore-20261030T165358`, port 4412, and temporary unit `habit-system-restore-qa-final`. Authentication passed and all five record payloads/digests matched the live snapshot, including the native offline check and coin. The temporary unit was stopped. Restoration cannot undo external effects.
+Restore `snapback6` and `snapback6-archive` together into a new empty directory, preserve permissions and ownership, and serve them with the same binary and release on a separate loopback port (4412) with a temporary unit. Sign in and compare record contents before replacing the live directories. Restoration cannot undo external effects. Restore the newest archive: an older one rewinds the account's revision counter, so a phone that synced after that backup skips the new rows below its saved position and does not resend changes it already uploaded. Its local store stays complete either way.
+
+If the server is lost with no archive, the phone still holds everything, but it is bound to the lost account and refuses a new one ("This device belongs to a different account"). The automatic reupload covers only a move to a new provider, like the move from Snapback 4. Recovering into a new account on the same provider needs an app change or a reinstall plus an import of an exported backup.
 
 For MCP recovery, stop the MCP service and stage a fresh empty state directory owned by `habitmcp` with mode 0700. Restore only the `flint-mcp/accounts` subtree from the MCP archive into that directory as `accounts/`, preserving its ownership and private permissions. This also applies to older archives containing the whole MCP state directory. Use this staged directory as the new `/var/lib/flint-mcp` before starting the service. Flint creates a fresh auth database and signing keys at startup. All assistants must authorize again, including re-registering dynamic clients. An in-place overlay could preserve stale authorization state.
 
 ## Integration and capabilities
 
-SQLite remains the authoritative local store. Commands and native intents atomically append to the inherited outbox; the adapter sends wire schema 2 through generated Snapback APIs. Owner rules isolate accounts. Canonical HLC stamps order mutable records, server-verified content identities retain immutable variants, and an atomic per-owner revision supports pagination. Profile observation reconciles its first snapshot and later revisions. Local validation admits remote economic facts.
+SQLite on the phone remains the authoritative store. Commands and native intents atomically append to the inherited outbox; the adapter sends wire schema 2 records through the generated Snapback 6 API (`snapback/schema.ts`). The schema is ops-only: clients can only call `uploadRecord` and the read queries, and every collection belongs to the signed-in account.
 
-The app uses Snapback identity, typed queries/mutations, access rules, observation and release deployment. Its existing SQLite engine supplies local-first behavior; it does not embed Snapback's separate replica runtime. Multipart payloads support large immutable facts without trusting client digests. Each account can retain 128 distinct multipart uploads, including incomplete uploads. Each has at most 640 parts of 8,192 characters. Retrying an existing key reuses its slot. Owners can discard unfinished uploads with discardIncompleteUpload. Verified uploads remain durable across updates. Before rolling out this quota, inventory existing upload counts per account on a copy of the deployment and size the limit against available disk and legitimate usage.
+The server keeps an append-only version log. Each record version is stored once under `entity_type|entity_id|variant`, where the variant is the mutation stamp for mutable records and the content digest for immutable facts. The app applies last-writer-wins by stamp locally, so a late upload of an old edit never wins. The op guards reject unknown types, malformed facts, a payload and body sent together, and a replayed key with different content. A per-account `ledgers` row holds the revision counter; `changes(after)` pages 200 rows in revision order, and the app observes that row live to learn about new revisions. Bodies up to 32 KiB travel inline; larger ones are `application/json` user assets that the app verifies against the digest after download. The version log grows with every edit; nothing compacts it yet.
 
-The session manager owns SecureStore persistence and expiration. Its SDK connection uses the supported bearer-token option, preventing SDK-managed rotation from replacing a token without saving it. Expired sessions require sign-in again; offline local use continues. Automatic session renewal is not implemented.
+The first sign-in on a new backend binds the store to provider `snapback6` and re-queues every stamped local row, so a phone that synced with Snapback 4 uploads its full history once. Snapback 6 password sessions last 30 days and have no refresh; after that the app asks for sign-in again while offline use continues. Accounts from Snapback 4 do not carry over: sign up again on the new server.
 
-Snapback 4 itself has no MCP interface. The app's own MCP server, `services/mcp`, runs beside the backend as `flint-mcp.service` on loopback port 4413 and is routed by the `flint-mcp` Traefik router for `/mcp` and its OAuth discovery paths; see `services/mcp/README.md` and `ops/mcp/`. Jobs, presence and media features are not added without a product use. Never expose development doors.
+Snapback 6 itself has no MCP interface. The app's own MCP server, `services/mcp`, runs beside the backend as `flint-mcp.service` on loopback port 4413 and is routed by the `flint-mcp` Traefik router for `/mcp` and its OAuth discovery paths; see `services/mcp/README.md` and `ops/mcp/`. Never expose development doors.
 
 `/matrix/traefik/config/provider.yml` is shared with other services on the host and with the Matrix playbook. Edit it by merging entries, never by copying an older backup over it: on 2026-11-02 the `habit-system-fullstack` router was found missing and the public backend returned 404 until it was restored.

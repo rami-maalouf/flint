@@ -6,39 +6,59 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { TestContext } from 'node:test';
 import { auth, Client, StreamableHTTPClientTransport, type OAuthClientProvider } from '@modelcontextprotocol/client';
+import { DatabaseSync } from 'node:sqlite';
+import { startDev } from '@expo/snapback6/test';
 import { httpHandler } from '../src/http.ts';
-import { signup } from 'snapback4/auth';
-import { createClient } from 'snapback4/client';
-import { startDev } from 'snapback4/proof';
 
 import { setICloudSyncEnabled, createBoard } from '../../../src/core/domain/commands.ts';
 import type { BoardId, CommandId, RewardId } from '../../../src/core/domain/ids.ts';
 import { createReward } from '../../../src/core/domain/reward-commands.ts';
 import { initializeProductDatabase } from '../../../src/core/persistence/bootstrap.ts';
 import { runSync } from '../../../src/core/sync/engine.ts';
+import { createBackendClient } from '../../../src/platform/backend/client.ts';
 import { createSnapbackTransport } from '../../../src/platform/backend/transport.ts';
+import { SESSION_LIFETIME_MS, type Session } from '../../../src/platform/backend/types.ts';
+import { COMPILED_MANIFEST } from '../../../snapback/generated/api.ts';
 import { clockAt, hashing } from '../src/accounts.ts';
 import { createApp } from '../src/app.ts';
+import { accountIdFor, Credentials } from '../src/snapback.ts';
 import { NodeSqlDatabase } from '../src/sqlite.ts';
 
 const repoRoot = resolve(import.meta.dirname, '../../..');
 
-// a disposable snapback server with the app's real schema.
+// a disposable snapback 6 dev server in memory, running the app's real schema.
 export async function startBackend(t: TestContext) {
-  const host = await startDev({ cwd: repoRoot, args: ['--memory', '--no-watch'] });
+  const host = await startDev({ schema: 'snapback/schema.ts', cwd: repoRoot, manifest: COMPILED_MANIFEST });
   t.after(() => host.stop());
   return host.url;
 }
 
+// a new flint account, signed up the way the phone does it. its session is the phone's.
 export async function createAccount(backendUrl: string) {
   const credentials = { email: `${randomUUID()}@example.test`, password: randomUUID() };
-  const created = await signup(backendUrl, credentials.email, credentials.password);
-  assert.ok(created.ok);
-  return { ...credentials, session: created.session };
+  const client = createBackendClient(backendUrl);
+  try {
+    const created = await client.snapback.signUp(credentials);
+    assert.ok(created.accountId && created.bearerToken);
+    const session: Session = { accountId: created.accountId, token: created.bearerToken, expiresAt: Date.now() + SESSION_LIFETIME_MS };
+    return { ...credentials, session };
+  } finally {
+    await client.close();
+  }
+}
+
+// revokes one snapback session, as signing out on the device that holds it does.
+export async function logout(backendUrl: string, session: Session) {
+  const client = createBackendClient(backendUrl, session);
+  try {
+    await client.snapback.logout();
+  } finally {
+    await client.close();
+  }
 }
 
 // a phone: its own product replica syncing with the same account through the real core.
-export async function createPhone(t: TestContext, backendUrl: string, session: Awaited<ReturnType<typeof createAccount>>['session']) {
+export async function createPhone(t: TestContext, backendUrl: string, session: Session) {
   const db = new NodeSqlDatabase();
   t.after(() => db.closeAsync());
   const deps = { db, clock: clockAt('UTC'), ids: { uuid: randomUUID }, hashing };
@@ -61,7 +81,7 @@ export async function createPhone(t: TestContext, backendUrl: string, session: A
       return result.value.rewardId;
     },
     async sync() {
-      const client = createClient({ url: backendUrl, token: session.token });
+      const client = createBackendClient(backendUrl, session);
       try {
         const transport = createSnapbackTransport({ connection: async () => ({ client, session, isCurrent: () => true }),
           bind: async () => {}, hash: async text => Buffer.from(await hashing.sha256(new TextEncoder().encode(text))).toString('hex') });
@@ -76,8 +96,9 @@ export async function createPhone(t: TestContext, backendUrl: string, session: A
 
 export const command = () => randomUUID() as CommandId;
 
-// the mcp service on an ephemeral loopback port, with a private data directory.
-export async function startService(t: TestContext, backendUrl: string) {
+// the mcp service on an ephemeral loopback port, with a private data directory. its network
+// to the backend can be cut, the way an outage between the two looks.
+export async function startService(t: TestContext, backendUrl: string, network = { offline: false }) {
   const dataDir = mkdtempSync(join(tmpdir(), 'flint-mcp-test-'));
   let dispatch: ReturnType<typeof httpHandler> | undefined;
   const server = createServer((request, response) => void dispatch?.(request, response));
@@ -86,7 +107,11 @@ export async function startService(t: TestContext, backendUrl: string) {
   assert.ok(address && typeof address === 'object');
   const origin = `http://127.0.0.1:${address.port}`;
   const config = { origin, backendUrl, dataDir, host: '127.0.0.1', port: address.port, secret: randomBytes(32).toString('hex') };
-  let app = await createApp(config);
+  const fetcher = ((input: RequestInfo | URL, init?: RequestInit) => {
+    if (network.offline) return Promise.reject(new TypeError('network unavailable'));
+    return fetch(input, init);
+  }) as typeof fetch;
+  let app = await createApp(config, { fetch: fetcher });
   dispatch = httpHandler(app);
   t.after(async () => {
     server.closeAllConnections();
@@ -96,11 +121,20 @@ export async function startService(t: TestContext, backendUrl: string) {
   });
   return {
     origin, dataDir,
+    // the snapback session the service holds for an account, read the way the service reads it.
+    storedSession(principal: string): Session | null {
+      const db = new DatabaseSync(join(dataDir, 'auth.sqlite'));
+      try {
+        return new Credentials(db, config.secret).load(accountIdFor(backendUrl, principal));
+      } finally {
+        db.close();
+      }
+    },
     // a process restart; `dropReplicas` also loses every account replica, as after restoring an old backup.
     async restart(options: { dropReplicas?: boolean } = {}) {
       await app.close();
       if (options.dropReplicas) rmSync(join(dataDir, 'accounts'), { recursive: true, force: true });
-      app = await createApp(config);
+      app = await createApp(config, { fetch: fetcher });
       dispatch = httpHandler(app);
     },
   };

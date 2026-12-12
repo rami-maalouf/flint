@@ -1,20 +1,13 @@
-type RevisionObservation = {
-  getSnapshot(): unknown;
-  subscribe(listener: () => void): () => void;
-  close(): void;
-};
+// a live feed of the account's newest revision; returns a function that stops it.
+export type RevisionFeed = (receive: (revision: number | null) => void) => () => void;
 
-export function observeRevisions(observed: RevisionObservation, current: () => boolean, changed: () => void) {
-  let previous: number | null = null;
+export function observeRevisions(feed: RevisionFeed, current: () => boolean, changed: () => void) {
+  let previous: number | null | undefined;
   let closed = false;
-  const receive = () => {
-    const snapshot = observed.getSnapshot() as { data?: { revision: number } | null };
-    if (closed || !current() || !snapshot.data) return;
-    const revision = snapshot.data.revision;
+  const stop = feed(revision => {
+    if (closed || !current()) return;
     // the first snapshot closes the gap between fetching and subscribing.
     if (revision !== previous) { previous = revision; changed(); }
-  };
-  const unsubscribe = observed.subscribe(receive);
-  receive();
-  return () => { closed = true; unsubscribe(); observed.close(); };
+  });
+  return () => { closed = true; stop(); };
 }

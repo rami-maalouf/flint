@@ -58,11 +58,11 @@ export async function createApp(config: Config, options: { fetch?: typeof fetch 
     return server;
   }, { legacy: 'stateless' });
 
-  // keeps sessions fresh and delivers check-ins whose upload failed, without waiting for a tool call.
+  // drops ended sessions and delivers check-ins whose upload failed, without waiting for a tool call.
   const maintenance = setInterval(() => {
     void (async () => {
       await auth.pruneDisconnected();
-      await auth.credentials.refreshExpiring();
+      auth.credentials.dropExpired();
       await ready.deliverPending();
     })().catch(cause => console.error('maintenance failed', cause));
   }, MAINTENANCE_MS);

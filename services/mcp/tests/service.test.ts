@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import { auth, Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { logoutAll } from 'snapback4/auth';
 
-import { authorize, browser, call, connectClient, createAccount, createPhone, hiddenField, oauthClient, startBackend,
+import { authorize, browser, call, connectClient, createAccount, createPhone, hiddenField, logout, oauthClient, startBackend,
   startService } from './helpers.ts';
 
 test('an assistant signs in with the flint account and reads what the phone synced', async t => {
@@ -32,7 +31,8 @@ test('an assistant signs in with the flint account and reads what the phone sync
   assert.equal(today.habits.find(card => card.habit.id === reading)?.last14Days.length, 14);
 });
 
-async function connectedAccount(t: TestContext, options: { write?: boolean; capabilities?: Parameters<typeof connectClient>[3] } = {}) {
+async function connectedAccount(t: TestContext, options: { write?: boolean; capabilities?: Parameters<typeof connectClient>[3];
+  network?: { offline: boolean } } = {}) {
   const backendUrl = await startBackend(t);
   const account = await createAccount(backendUrl);
   const phone = await createPhone(t, backendUrl, account.session);
@@ -40,7 +40,7 @@ async function connectedAccount(t: TestContext, options: { write?: boolean; capa
   const meditation = await phone.habit({ title: 'Meditate', kind: 'daily' });
   const movie = await phone.reward('Movie night', 2);
   await phone.sync();
-  const service = await startService(t, backendUrl);
+  const service = await startService(t, backendUrl, options.network);
   const provider = oauthClient();
   const browser = await authorize(service.origin, provider, account, { write: options.write });
   const client = await connectClient(t, service.origin, provider, options.capabilities);
@@ -196,7 +196,10 @@ test('a signed-out flint session asks the user to reconnect, then sends the clie
   const oldAccessStatus = async () => (await fetch(service.origin + '/mcp', {
     headers: { authorization: 'Bearer ' + oldAccess },
   })).status;
-  await logoutAll(backendUrl, account.session.token);
+  // the phone's own session stays valid; only the one the service holds is signed out.
+  const held = service.storedSession(account.session.accountId);
+  assert.ok(held && held.token !== account.session.token);
+  await logout(backendUrl, held);
   const result = await client.callTool({ name: 'list_habits', arguments: {} });
   assert.equal(result.isError, true);
   assert.match(JSON.stringify(result.content), /RECONNECT_REQUIRED/);
@@ -212,6 +215,18 @@ test('a signed-out flint session asks the user to reconnect, then sends the clie
   await authorize(service.origin, provider, account);
   assert.equal(await oldAccessStatus(), 401);
   assert.ok((await call<{ habits: unknown[] }>(client, 'list_habits')).habits.length > 0);
+});
+
+test('an outage between the service and flint changes nothing and keeps the connection', async t => {
+  const network = { offline: false };
+  const { client, reading, account, service } = await connectedAccount(t, { network });
+  network.offline = true;
+  await assert.rejects(call(client, 'create_checkin', { operationId: randomUUID(), habitId: reading, timeZone: 'UTC' }), /UNAVAILABLE/);
+  // an unreachable backend never ends the session; only a refused one does.
+  assert.ok(service.storedSession(account.session.accountId));
+  network.offline = false;
+  const created = await call<CheckinResult>(client, 'create_checkin', { operationId: randomUUID(), habitId: reading, timeZone: 'UTC' });
+  assert.deepEqual([created.created, created.delivery], [true, 'synced']);
 });
 
 test('repeated wrong passwords from one address are slowed down', async t => {

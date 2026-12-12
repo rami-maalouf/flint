@@ -56,6 +56,25 @@ it('creates an account, pauses sync, and resumes through the same durable queue'
   expect(screen.getByRole('text', { name: 'Waiting for related data' })).toHaveAccessibilityValue({ text: '0' });
 });
 
+it('asks for an 8 character password before it creates an account', async () => {
+  renderRouter('src/app', { initialUrl: '/settings/sync' });
+  await screen.findByTestId('backend-email');
+  fireEvent.press(screen.getByTestId('backend-mode'));
+  fireEvent.changeText(screen.getByTestId('backend-email'), 'new@example.test');
+  // the server accepts 6, but flint asks for 8, and the hint and the error must agree.
+  fireEvent.changeText(screen.getByTestId('backend-password'), 'seven77');
+  fireEvent.press(screen.getByTestId('backend-connect'));
+  await settle();
+  expect(await screen.findByTestId('backend-error')).toHaveTextContent('Use a password of at least 8 characters.');
+  expect(authenticate).not.toHaveBeenCalled();
+  expect(screen.getByTestId('backend-password')).toHaveProp('value', 'seven77');
+  // signing in to an existing account never judges the length.
+  fireEvent.press(screen.getByTestId('backend-mode'));
+  fireEvent.press(screen.getByTestId('backend-connect'));
+  await screen.findByTestId('backend-connected');
+  expect(authenticate).toHaveBeenCalledWith('login', 'new@example.test', 'seven77');
+});
+
 it('recovers when saved sign-in storage is temporarily unavailable', async () => {
   restoreAccount.mockRejectedValueOnce(new Error('private keychain detail'));
   renderRouter('src/app', { initialUrl: '/settings/sync' });

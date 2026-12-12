@@ -1,13 +1,14 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { login, logout, refreshSession, type Session } from 'snapback4/auth';
-import { createClient } from 'snapback4/client';
 
-import { api } from '../../../snapback/generated/api.ts';
+import { createBackendClient } from '../../../src/platform/backend/client.ts';
+import { refusalOf } from '../../../src/platform/backend/session.ts';
+import { SESSION_LIFETIME_MS, type Session, type SignInRefusal } from '../../../src/platform/backend/types.ts';
 
-// family 'auth' means snapback judged the credentials; 'link' means it could not be reached.
+// kind 'credentials' means snapback judged the email and password; 'busy' means it limited the
+// attempts. every other kind leaves the password unjudged.
 export class SignInRefused extends Error {
-  constructor(readonly code: string, readonly family: string) { super(code); }
+  constructor(readonly code: string, readonly kind: SignInRefusal['kind']) { super(code); }
 }
 
 export type VerifiedAccount = { accountId: string; principal: string; session: Session };
@@ -17,42 +18,62 @@ export function accountIdFor(backendUrl: string, principal: string): string {
   return createHash('sha256').update(JSON.stringify([backendUrl, principal])).digest('hex');
 }
 
-// signs into the existing snapback account and proves the bearer works for its principal.
+// bounds each request, so a stalled backend cannot hold a sign-in or a logout open.
+function withTimeout(fetcher: typeof fetch, ms: number): typeof fetch {
+  return ((input: RequestInfo | URL, init?: RequestInit) =>
+    fetcher(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms) })) as typeof fetch;
+}
+
+// signs into the existing snapback account and proves the bearer works for that account.
 // the password is used for this request only and never stored.
 export async function verifySignIn(backendUrl: string, email: string, password: string,
   fetcher: typeof fetch = fetch): Promise<VerifiedAccount> {
-  const result = await login(backendUrl, email, password, { scope: 'full', timeoutMs: 15_000 }, fetcher);
-  if (!result.ok) throw new SignInRefused(result.why.code, result.why.family);
-  const { session } = result;
-  const client = createClient({ url: backendUrl, token: session.token, fetch: fetcher });
+  const timed = withTimeout(fetcher, 15_000);
+  const anonymous = createBackendClient(backendUrl, undefined, timed);
+  let signedIn;
   try {
-    const profile = await client.query(api.profile, {});
-    // an empty account has no profile row, so the authenticated viewer is the identity proof.
-    if ('denied' in profile || client.viewer() !== session.principal) throw new SignInRefused('IDENTITY', 'identity');
+    signedIn = await anonymous.snapback.signIn({ email, password });
+  } catch (cause) {
+    const why = refusalOf(cause);
+    throw new SignInRefused(why.code, why.kind);
+  } finally {
+    await anonymous.close();
+  }
+  if (!signedIn.accountId || !signedIn.bearerToken) throw new SignInRefused('NO_SESSION', 'other');
+  // snapback keeps a password session for a fixed lifetime and offers no refresh.
+  const session: Session = { accountId: signedIn.accountId, token: signedIn.bearerToken, expiresAt: Date.now() + SESSION_LIFETIME_MS };
+  const client = createBackendClient(backendUrl, session, timed);
+  try {
+    // an empty account has no ledger row, so the authenticated read itself is the proof.
+    await client.api.queries.ledger({ id: 'account' });
+  } catch (cause) {
+    // the password was already accepted, so a failed proof never blames it.
+    const why = refusalOf(cause);
+    if (why.kind === 'unreachable') throw new SignInRefused(why.code, why.kind);
+    throw new SignInRefused('IDENTITY', 'other');
   } finally {
     await client.close();
   }
-  return { accountId: accountIdFor(backendUrl, session.principal), principal: session.principal, session };
+  return { accountId: accountIdFor(backendUrl, session.accountId), principal: session.accountId, session };
 }
 
 export async function endSession(backendUrl: string, session: Session, fetcher: typeof fetch = fetch): Promise<void> {
+  const client = createBackendClient(backendUrl, session, withTimeout(fetcher, 5_000));
   try {
-    await logout(backendUrl, session.token, (input, init) => fetcher(input, { ...init, signal: AbortSignal.timeout(5_000) }));
-  } catch { /* best effort: the local credential is already gone. */ }
+    await client.snapback.logout();
+  } catch { /* best effort: the local credential is already gone. */ } finally {
+    await client.close();
+  }
 }
-
-// sessions refresh inside this window so a connection keeps working without weekly sign-ins.
-const REFRESH_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 
 type Row = { principal: string; nonce: Uint8Array; sealed: Uint8Array; expires_at: number };
 
 // one snapback session per account, sealed with aes-256-gcm and bound to its account id.
+// sessions cannot be refreshed, so an expired one is dropped and its connections are redone.
 export class Credentials {
   private readonly key: Buffer;
-  private readonly refreshing = new Map<string, Promise<Session | null>>();
 
-  constructor(private readonly db: DatabaseSync, secret: string, private readonly backendUrl: string,
-    private readonly fetcher: typeof fetch = fetch, private readonly now: () => number = Date.now) {
+  constructor(private readonly db: DatabaseSync, secret: string, private readonly now: () => number = Date.now) {
     this.key = Buffer.from(hkdfSync('sha256', secret, 'flint-mcp', 'snapback-session', 32));
     db.exec(`CREATE TABLE IF NOT EXISTS flint_accounts (
       account_id TEXT PRIMARY KEY, principal TEXT NOT NULL, nonce BLOB NOT NULL, sealed BLOB NOT NULL,
@@ -79,11 +100,12 @@ export class Credentials {
       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET
       principal = excluded.principal, nonce = excluded.nonce, sealed = excluded.sealed,
       expires_at = excluded.expires_at, updated_at = excluded.updated_at`)
-      .run(accountId, session.principal, nonce, sealed, session.expiresAt, this.now(), randomUUID());
+      .run(accountId, session.accountId, nonce, sealed, session.expiresAt, this.now(), randomUUID());
     return previous && previous.token !== session.token ? previous : null;
   }
 
   // a seal that no longer opens, for example after the secret changed, counts as no session.
+  // so does a session stored by an earlier backend, whose shape names no account.
   load(accountId: string): Session | null {
     const row = this.db.prepare('SELECT principal, nonce, sealed, expires_at FROM flint_accounts WHERE account_id = ?')
       .get(accountId) as Row | undefined;
@@ -93,7 +115,7 @@ export class Credentials {
       const decipher = createDecipheriv('aes-256-gcm', this.key, row.nonce).setAAD(Buffer.from(accountId));
       decipher.setAuthTag(sealed.subarray(-16));
       const session = JSON.parse(Buffer.concat([decipher.update(sealed.subarray(0, -16)), decipher.final()]).toString('utf8')) as Session;
-      return session.principal === row.principal ? session : null;
+      return session.accountId === row.principal ? session : null;
     } catch {
       return null;
     }
@@ -119,47 +141,19 @@ export class Credentials {
       .map(row => ({ accountId: row.account_id, savedAt: row.updated_at, expiresAt: row.expires_at }));
   }
 
-  // the usable session, refreshed when close to expiry. null means the user must reconnect.
-  // refreshes are serialized per account: snapback consumes the old token during a refresh.
-  current(accountId: string): Promise<Session | null> {
-    const previous = this.refreshing.get(accountId) ?? Promise.resolve(null);
-    const next = previous.catch(() => null).then(() => this.refreshed(accountId));
-    this.refreshing.set(accountId, next);
-    const settle = () => { if (this.refreshing.get(accountId) === next) this.refreshing.delete(accountId); };
-    next.then(settle, settle);
-    return next;
-  }
-
-  // refreshes every session that would expire soon, even for accounts that are idle.
-  async refreshExpiring(): Promise<void> {
-    const soon = this.now() + REFRESH_WINDOW_MS;
-    for (const { accountId } of this.list().filter(row => row.expiresAt < soon)) {
-      await this.current(accountId).catch(() => undefined);
-    }
-  }
-
-  private async refreshed(accountId: string): Promise<Session | null> {
+  // the usable session. null means the user must reconnect: an expired session is dropped
+  // with its grants, the same way as one the backend refused.
+  current(accountId: string): Session | null {
     const session = this.load(accountId);
     if (!session) return null;
-    const now = this.now();
-    if (session.expiresAt - now > REFRESH_WINDOW_MS) return session;
-    const refreshed = await refreshSession(this.backendUrl, session.token,
-      (input, init) => this.fetcher(input, { ...init, signal: AbortSignal.timeout(15_000) }));
-    if (!refreshed.ok) {
-      // only a final refusal of the credential ends it; an outage or a rate limit keeps it
-      // until it really expires.
-      if (refreshed.why.family === 'auth' && refreshed.why.retryable !== true) {
-        await this.deleteIfCurrent(accountId, session.token);
-        return this.load(accountId);
-      }
-      return session.expiresAt > now ? session : null;
-    }
-    // a sign-in during the refresh already stored a newer session; keep that one.
-    if (this.load(accountId)?.token !== session.token) {
-      void endSession(this.backendUrl, refreshed.session, this.fetcher);
-      return this.load(accountId);
-    }
-    this.save(accountId, refreshed.session);
-    return refreshed.session;
+    if (session.expiresAt > this.now()) return session;
+    this.db.prepare('DELETE FROM flint_accounts WHERE account_id = ?').run(accountId);
+    return null;
+  }
+
+  // drops every expired session, even for accounts that are idle, so their clients start
+  // sign-in at their next request. snapback has already ended these sessions itself.
+  dropExpired(): number {
+    return Number(this.db.prepare('DELETE FROM flint_accounts WHERE expires_at <= ?').run(this.now()).changes);
   }
 }

@@ -5,6 +5,8 @@ import { useColorScheme } from 'react-native';
 
 import { SampleSessionProvider } from '@/features/sample/session-context';
 
+export { AppErrorFallback as ErrorBoundary } from '@/features/ui/app-error-fallback';
+
 if (!isRunningInExpoGo()) SplashScreen.setOptions({ duration: 350, fade: true });
 
 export default function RootLayout() {

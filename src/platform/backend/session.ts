@@ -1,8 +1,5 @@
-import type { Session, SignIn } from 'snapback4/auth';
-import type { Client } from 'snapback4/client';
-import type { Refusal } from 'snapback4/contract';
 import { SyncTransportError } from '../../core/sync/transport.ts';
-import type { BackendConnection } from './transport.ts';
+import type { BackendClient, BackendConnection, Session, SignIn, SignInRefusal } from './types.ts';
 
 export type SessionSnapshot = {
   status: 'loading' | 'ready' | 'error'; session: Session | null; busy: boolean; error: string | null;
@@ -13,23 +10,50 @@ export type AuthPort = {
   save: (session: Session) => Promise<void>;
   forget: () => Promise<void>;
   revoke: (session: Session) => Promise<void>;
-  client: (session: Session) => Client;
+  client: (session: Session) => BackendClient;
 };
 class SignInRefused extends Error {}
 
 const UNREACHABLE = 'The server could not be reached. Your local data is safe. Try again.';
 
-// snapback returns network failures as refusals too, so only an auth refusal can blame the credentials.
-function refusalMessage(mode: 'login' | 'signup', why: Refusal): string {
+// the server's own wording for a field it refused, kept only where it reads well to a person.
+const INPUT_MESSAGES: [RegExp, string][] = [
+  [/password must be (\d+)\.\.=?(\d+) characters/i, 'A password needs $1 to $2 characters.'],
+  [/invalid email/i, 'Enter a valid email address.'],
+];
+
+// reduces a refused or failed snapback sign-in to what the person can act on.
+export function refusalOf(cause: unknown): SignInRefusal {
+  if (cause instanceof TypeError) return { kind: 'unreachable', code: 'NETWORK', message: cause.message };
+  const status = typeof cause === 'object' && cause !== null && 'status' in cause ? cause.status : null;
+  const code = typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string' ? cause.code : 'UNKNOWN';
+  let message = '';
+  const body = typeof cause === 'object' && cause !== null && 'body' in cause && typeof cause.body === 'string' ? cause.body : '';
+  try {
+    const denied = (JSON.parse(body) as { denied?: { message?: unknown } }).denied?.message;
+    if (typeof denied === 'string') message = denied;
+  } catch { /* a proxy page, not a snapback refusal */ }
+  if (typeof status !== 'number' || status >= 500) return { kind: 'unreachable', code, message };
+  if (status === 429) return { kind: 'busy', code, message };
+  if (status === 401) return { kind: 'credentials', code, message };
+  if (status === 409) return { kind: 'taken', code, message };
+  if (status === 400) return { kind: 'input', code, message };
+  return { kind: 'other', code, message };
+}
+
+function refusalMessage(mode: 'login' | 'signup', why: SignInRefusal): string {
   // a signup can reach the server even when its answer is lost, so the account may already exist.
-  if (why.family === 'link') return mode === 'signup' ? `${UNREACHABLE} If the account was created, sign in instead.` : UNREACHABLE;
-  // snapback also sends this when its password checks are all busy, not only after many attempts.
-  if (why.code === 'E_RATE_LIMIT') return 'The server is busy. Wait a moment and try again.';
-  if (why.family !== 'auth') return `Flint could not sign you in (${why.code}). Try again.`;
-  if (mode === 'login') return 'Sign-in was not accepted. Check your email and password.';
-  // signup refusals name the field to fix, such as a taken email or a short password.
-  const message = `${why.message.charAt(0).toUpperCase()}${why.message.slice(1)}`;
-  return /[.!?]$/.test(message) ? message : `${message}.`;
+  if (why.kind === 'unreachable') return mode === 'signup' ? `${UNREACHABLE} If the account was created, sign in instead.` : UNREACHABLE;
+  if (why.kind === 'busy') return 'The server is busy. Wait a moment and try again.';
+  if (why.kind === 'credentials' && mode === 'login') return 'Sign-in was not accepted. Check your email and password.';
+  if (why.kind === 'taken') return 'That email already has an account. Sign in instead.';
+  if (why.kind === 'input') {
+    for (const [pattern, text] of INPUT_MESSAGES) {
+      const match = pattern.exec(why.message);
+      if (match) return text.replace(/\$(\d)/g, (_, index: string) => match[Number(index)]);
+    }
+  }
+  return `Flint could not sign you in (${why.code}). Try again.`;
 }
 
 export class BackendSession {
@@ -37,7 +61,7 @@ export class BackendSession {
   private snapshot: SessionSnapshot = { status: 'loading', session: null, busy: false, error: null };
   private listeners = new Set<() => void>();
   private opening: Promise<void> | null = null;
-  private client: Client | null = null;
+  private client: BackendClient | null = null;
   private generation = 0;
 
   constructor(auth: AuthPort) { this.auth = auth; }
