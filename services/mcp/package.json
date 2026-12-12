@@ -17,11 +17,11 @@
     "@better-auth/cimd": "1.7.15",
     "@better-auth/mcp": "1.7.15",
     "@better-auth/oauth-provider": "1.7.15",
+    "@expo/snapback6": "0.2.12",
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",
     "better-auth": "1.7.15",
     "jose": "6.2.15",
-    "snapback4": "0.4.49",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -15,6 +15,8 @@ import { InlineError, PrimaryButton, ProductPressable, useScheme } from '../ui';
 import { SettingsGroup, SettingsRow } from './rows';
 import { useSettingsActivity } from './use-settings-activity';
 
+const MIN_NEW_PASSWORD = 8;
+
 const labels = {
   idle: 'Off', syncing: 'Syncing…', up_to_date: 'Up to date', offline: 'Offline',
   signed_out: 'Sign in again', needs_attention: 'Needs attention',
@@ -69,6 +71,10 @@ function BackendBody() {
     } finally { if (activity.active) resumeSync(); }
   };
   const connect = () => perform(async () => {
+    // flint's own rule for new passwords; the server would accept shorter ones.
+    if (mode === 'signup' && password.length < MIN_NEW_PASSWORD) {
+      throw new Error(`Use a password of at least ${MIN_NEW_PASSWORD} characters.`);
+    }
     await scope.run(async ({ core }) => {
       await backendSession.signIn(mode, email, password, session => bindSession(core, session));
     });
@@ -145,7 +151,7 @@ function BackendBody() {
               </View>
               <AppText variant="footnote">
                 Connecting turns on sync and sends your local habits and history to your private account on the self-hosted server.
-                {mode === 'signup' ? ' Use a password of at least 8 characters.' : ''}
+                {mode === 'signup' ? ` Use a password of at least ${MIN_NEW_PASSWORD} characters.` : ''}
               </AppText>
               <PrimaryButton title={busy ? 'Connecting…' : mode === 'signup' ? 'Create Account & Sync' : 'Sign In & Sync'}
                 onPress={connect} disabled={busy || !email.trim() || !password} testID="backend-connect" />

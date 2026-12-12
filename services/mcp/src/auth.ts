@@ -36,7 +36,7 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
 
   const db = new DatabaseSync(join(config.dataDir, 'auth.sqlite'));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000');
-  const credentials = new Credentials(db, secret, backendUrl, fetcher);
+  const credentials = new Credentials(db, secret);
 
   // the browser identity is the snapback account itself: a successful snapback sign-in
   // creates or reuses the better auth user whose id is the account digest.
@@ -59,10 +59,10 @@ export async function createAuth(config: Config, options: { fetch?: typeof fetch
           account = await verifySignIn(backendUrl, ctx.body.email, ctx.body.password, fetcher);
         } catch (cause) {
           // the refusal code tells a wrong password from an outage; credentials are never logged.
-          console.warn('sign-in refused:', cause instanceof SignInRefused ? cause.code : String(cause));
-          if (cause instanceof SignInRefused && cause.code === 'E_RATE_LIMIT') throw new APIError('TOO_MANY_REQUESTS');
+          console.warn('sign-in refused:', cause instanceof SignInRefused ? `${cause.kind} ${cause.code}` : String(cause));
+          if (cause instanceof SignInRefused && cause.kind === 'busy') throw new APIError('TOO_MANY_REQUESTS');
           // only snapback's verdict on the credentials may blame the password.
-          if (cause instanceof SignInRefused && cause.family === 'auth') throw new APIError('UNAUTHORIZED');
+          if (cause instanceof SignInRefused && cause.kind === 'credentials') throw new APIError('UNAUTHORIZED');
           throw new APIError('SERVICE_UNAVAILABLE');
         }
         const { internalAdapter } = ctx.context;

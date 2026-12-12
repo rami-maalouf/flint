@@ -18,7 +18,7 @@ this repository preserves every branch, tag and commit from [habit-system](https
 | widget kind | `HabitSystemFullStackBoards` |
 | eas project | `@ramimaalouf/habit-system-fullstack`, `985b07f0-3ecb-49ba-a11c-43a47629246f` |
 | update url | `https://u.expo.dev/985b07f0-3ecb-49ba-a11c-43a47629246f` |
-| backend | `https://habits.ramimaalouf.com`, snapback4 `0.4.49` |
+| backend | `https://habits.ramimaalouf.com`, snapback6 `0.2.12` (snapback4 `0.4.49` until 2026-12-12) |
 | retained cloudkit reference | `iCloud.studio.orbitlabs.habitsystem.fullstack`, zone `habit-system-fullstack` |
 
 snapback is the sole active sync provider. the cloudkit implementation and its tests remain for reference. existing local domain rules, sqlite schema 12, immutable economic facts and native outbox writers are inherited. `tasks/fullstack-plan.md` and `tasks/fullstack-todo.md` govern this fork's new work. full stack configuration tests prevent shared identities and duplicate extension declarations.

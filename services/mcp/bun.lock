@@ -8,11 +8,11 @@
         "@better-auth/cimd": "1.7.15",
         "@better-auth/mcp": "1.7.15",
         "@better-auth/oauth-provider": "1.7.15",
+        "@expo/snapback6": "0.2.12",
         "@modelcontextprotocol/node": "2.1.2",
         "@modelcontextprotocol/server": "2.4.0",
         "better-auth": "1.7.15",
         "jose": "6.2.15",
-        "snapback4": "0.4.49",
         "zod": "4.6.7",
       },
       "devDependencies": {
@@ -46,6 +46,22 @@
     "@better-auth/utils": ["@better-auth/utils@0.5.1", "", { "dependencies": { "@noble/hashes": "^2.0.1" } }, "sha512-WETqw5vQ52uQ/xwWR4E8rTgT6fDEr/wnS+otDNkBCa/69281FCF32OKDdQUcahMCnjsvqXBNiEvAQHFB0EVRRg=="],
 
     "@better-fetch/fetch": ["@better-fetch/fetch@1.3.3", "", {}, "sha512-U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg=="],
+
+    "@expo/snapback6": ["@expo/snapback6@0.2.12", "", { "optionalDependencies": { "@expo/snapback6-darwin-arm64": "0.2.12", "@expo/snapback6-darwin-x64": "0.2.12", "@expo/snapback6-linux-arm64-gnu": "0.2.12", "@expo/snapback6-linux-arm64-musl": "0.2.12", "@expo/snapback6-linux-x64-gnu": "0.2.12", "@expo/snapback6-linux-x64-musl": "0.2.12", "@expo/snapback6-win32-x64": "0.2.12" }, "peerDependencies": { "react": ">=18.0.0" }, "optionalPeers": ["react"], "bin": { "snapback6": "bin/snapback6.js" } }, "sha512-FZeSNfH/RJlYLg248fKPR8zsdWiWGkTST8bdntnh228/kOkCmz6+cULRmSjqiC927CxMz2SF0+5IKU6yHBdzvQ=="],
+
+    "@expo/snapback6-darwin-arm64": ["@expo/snapback6-darwin-arm64@0.2.12", "", { "os": "darwin", "cpu": "arm64" }, "sha512-/msiERQnlqJsTscvfZa5tY7/8cdIrfQEHop91mNctRz7Q55KzlfzOfhPEPE49yv9DFtyCLTzyIESZ/cyQcplLA=="],
+
+    "@expo/snapback6-darwin-x64": ["@expo/snapback6-darwin-x64@0.2.12", "", { "os": "darwin", "cpu": "x64" }, "sha512-2efaqHbuK7tZh+HmiUlhcNWXevbn7+REjuR8ptOwszaF0wHFRNG3Afu8B4qI65p95ZJo5WRz4bS+jRV8FeGk3Q=="],
+
+    "@expo/snapback6-linux-arm64-gnu": ["@expo/snapback6-linux-arm64-gnu@0.2.12", "", { "os": "linux", "cpu": "arm64" }, "sha512-Wu5f/JC5PaGGBTGXryT91sImcIpG+C/1vWSNdm5sGfGUM3rO2qmozqMVaKOQlTRVe3L1EfzZQin1CTcxNMgNlQ=="],
+
+    "@expo/snapback6-linux-arm64-musl": ["@expo/snapback6-linux-arm64-musl@0.2.12", "", { "os": "linux", "cpu": "arm64" }, "sha512-5A1E5RNEKyaXuCG0PwMlEyKjBWGign4pi8LE+ZK1Qoxo0wBu+t4euioifE28FP1DJv9oWQ1OxNaF2ySRLbd6UA=="],
+
+    "@expo/snapback6-linux-x64-gnu": ["@expo/snapback6-linux-x64-gnu@0.2.12", "", { "os": "linux", "cpu": "x64" }, "sha512-M7XqE/ZskaLF2PQnE9cWf6L4CKtkHfyxj9rZzJJGsN5JItg5JzYgNHpUCDrPtXzk5ISBywMqHLui8DPPlIn7zA=="],
+
+    "@expo/snapback6-linux-x64-musl": ["@expo/snapback6-linux-x64-musl@0.2.12", "", { "os": "linux", "cpu": "x64" }, "sha512-MeYf1w2R3KmXrfsbQ9uxyQMz8hzOjCyxEc9e1/f3LaUESYjkNsByDHHucxvMan0OP54E92n6Dnz7rDxtmg9fnw=="],
+
+    "@expo/snapback6-win32-x64": ["@expo/snapback6-win32-x64@0.2.12", "", { "os": "win32", "cpu": "x64" }, "sha512-nG6tNslxKeHpHuel+ZbPxbyOBks93NemGIrsfmerE5Qc1Y95WlqQ7MJ6hUfVAtsDQdB8plU1qKmYMQ/VaZdo2Q=="],
 
     "@hono/node-server": ["@hono/node-server@2.1.6", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-p/KH9MnfNcsm3sR6x4lNgm5j+QN4Et8srKredl9DZfXiyZ1UQ3aQ2YVpFLbqktYN5JI+DB+VZFKM2PqE5hLKjQ=="],
 
@@ -87,10 +103,6 @@
 
     "nanostores": ["nanostores@1.5.5", "", {}, "sha512-FixtE239Gl6Gz0ZGCK0WzvNwObNCIwVT+L7zQcf1QgcA6AzBxblzqe9OT88qiucNkhsjSOqiogSaF5jVbJiqSA=="],
 
-    "oauth4webapi": ["oauth4webapi@3.8.8", "", {}, "sha512-8N28E+a/oxfXWBgOMt+ZP/JUf/XR+IFbvkAEPP3gznXOMv9BpAAwiIj0TFNz3tGTPc0ZQ8zmWBNgN1nAys0gng=="],
-
-    "openid-client": ["openid-client@6.8.8", "", { "dependencies": { "jose": "^6.2.12", "oauth4webapi": "^3.8.8" } }, "sha512-ZsucJA5Ad04Uv7YN4ql+s4GXNmb9uAYQwyJTsJx7CH/MX3JZioLE2pVKi1SC+YrbSLA4Px3Gi30dMjgOZtb6pA=="],
-
     "path-key": ["path-key@3.1.1", "", {}, "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q=="],
 
     "pkce-challenge": ["pkce-challenge@5.0.1", "", {}, "sha512-wQ0b/W4Fr01qtpHlqSqspcj3EhBvimsdh0KlHhH8HRZnMsEa0ea2fTULOXOS9ccQr3om+GcGRk4e+isrZWV8qQ=="],
@@ -103,15 +115,7 @@
 
     "shebang-regex": ["shebang-regex@3.0.0", "", {}, "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A=="],
 
-    "snapback4": ["snapback4@0.4.49", "", { "dependencies": { "openid-client": "6.8.8", "undici": "8.12.2" }, "optionalDependencies": { "snapback4-darwin-arm64": "0.4.49", "snapback4-linux-x64": "0.4.49" }, "peerDependencies": { "playwright-core": ">=1.55.1 <2", "react": "^19.0.0" }, "optionalPeers": ["playwright-core", "react"], "bin": { "snapback4": "bin/snapback4.js" } }, "sha512-qEh5P0s9yrhKOaoRV3L4JY15DLhGpKQjYF5INYjC1zASuk2Qhh/d69mh/HPlw+ETSAt7Bi2MiXKw8x0X7js49g=="],
-
-    "snapback4-darwin-arm64": ["snapback4-darwin-arm64@0.4.49", "", { "os": "darwin", "cpu": "arm64" }, "sha512-4RL0YVyeMqlYInnK8oLRDYKdZ4rh/9x9JttzTsUEswGnFaansSo81QQh8MAkeh1aqI/GSj60kIrdBxm6uGC5Ww=="],
-
-    "snapback4-linux-x64": ["snapback4-linux-x64@0.4.49", "", { "os": "linux", "cpu": "x64" }, "sha512-Ft5qTGwxypVdXjGa8MchPOPOsHJKFXj3mX+0JNYk0XOkclMwoUQeVQzNpYoilnFkp3IXOx0dFYxw9hJMYh68xg=="],
-
     "typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
-
-    "undici": ["undici@8.12.2", "", {}, "sha512-XtuDWVdqTLr3NAxm2ly9/hU6kUsJOgGh1RASzMBbsw6aWCOaQzHdW+QQDfdERjfJ2V5vL5pRPa4RetO9UfivDg=="],
 
     "undici-types": ["undici-types@7.16.0", "", {}, "sha512-Zz+aZWSj8LE6zoxD+xrjh4VfkIG8Ya6LvYkZqtUQGJPZjYl53ypCaUwWqo7eI0x66KBGeRo+mlBEkMSeSZ38Nw=="],
 
